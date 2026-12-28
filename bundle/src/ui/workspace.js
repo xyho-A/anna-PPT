@@ -10,8 +10,12 @@ import {progress} from './progress.js';
 
 export async function workspace(host) {
   const $ = s => document.querySelector(s);
-  const input = $('form textarea'), mode = $('form select'), rail = $('#rail');
+  const input = $('form textarea'), mode = $('#execution'), rail = $('#rail');
   const studio = new Studio(host, render);
+  const downloads = new Map();
+  function updateBackup(deck) {
+    $('#backup').hidden = !host.development || !deck.slides.length || downloads.get(deck.deckId) === deck.revision;
+  }
   let selected = 0, lastDeck, exporting = false;
   const changeTab = view => {
     $('main').dataset.view = view;
@@ -49,10 +53,10 @@ export async function workspace(host) {
   }
   let typing = false;
   function edit(change) {
-    typing = ['title','goal'].includes(change.field);
+    typing = change.type === 'text';
     try { studio.edit(change); } finally { typing = false; }
     const cards = $('#plan').children;
-    if (change.type === 'append') cards[cards.length-1]?.querySelector('input')?.focus();
+    if (change.type === 'append') cards[cards.length-1]?.querySelector('textarea')?.focus();
     if (change.type === 'move') cards[change.index+change.value]?.scrollIntoView({block:'nearest'});
     if (change.type === 'restore') $('#feed').scrollTop = 0;
   }
@@ -91,8 +95,15 @@ export async function workspace(host) {
     const busy = !idle(phase);
     const pending = state.pending.length > 0;
     const queuing = running(phase) || (pending && !busy);
-    $('#versions').disabled = $('#demo').disabled = $('#new').disabled = $('#history').disabled = busy || pending;
+    $('#versions').disabled = $('#new').disabled = $('#history').disabled = busy || pending;
+    $('#example').hidden = busy;
     $('#example').disabled = busy;
+    $('#page-tools').hidden = busy && !deck.slides.length;
+    $('#empty h1').textContent = phase === 'review' ? '确认规划后开始制作' : busy ? '正在准备演示文稿' : '从一个想法开始';
+    $('#empty p').hidden = busy;
+    $('#edit-page').hidden = $('#delete-page').hidden = !deck.slides.length;
+    updateBackup(deck);
+    $('footer').hidden = !deck.slides.length;
     $('#edit-page').disabled = $('#delete-page').disabled = busy || !deck.slides.length;
     $('#add-page').disabled = busy || deck.slides.length >= 20;
     $('#page-tools').title = busy ? '请先停止或取消当前任务，再手动编辑' : '';
@@ -109,18 +120,22 @@ export async function workspace(host) {
     $('#message').textContent = state.input || '';
     $('#progress').textContent = progress(state);
     if (phase === 'stopped') $('#feed').scrollTop = 0;
-    if (phase === 'stopped' && !host.offline && !host.demo) {
-      $('#progress').textContent += '。仅停止本地写入，远端生成可能仍会消耗额度。';
+    if (phase === 'stopped' && !host.offline) {
+      $('#progress').textContent += '。已停止本地写入，远端状态未知。';
     }
     const review = phase === 'review';
-    $('#brief-help').hidden = $('#review').hidden = $('#edit-tools').hidden = !review;
+    $('#review').hidden = $('#edit-tools').hidden = !review;
     $('#pause').hidden = phase !== 'approved';
-    $('form').hidden = $('#hint').hidden = review;
+    $('form').hidden = review;
+    $('#save-status').textContent = phase === 'unsaved' ? '未保存，请重试' :
+      phase === 'saving' ? '保存中…' :
+      review ? '规划尚未保存' :
+      queuing || phase === 'stopping' ? '任务进行中，关闭会中断' :
+      !deck.slides.length ? '' :
+      host.offline ? '已保存到此浏览器' :
+      host.development ? '已临时保存到调试器' : '已保存到历史';
     if (review) {
-      $('#brief-help').textContent = host.offline || host.demo
-        ? '可自由描述创作思路。离线模式只演示预设内容，试试写「对比三种难度的骑行路线」。'
-        : '写下每页的创作思路。确认后，AI 会提炼标题、撰写正文并选择版式。';
-      $('#restore').disabled = !state.plan.planRevision;
+      $('#restore').hidden = !state.plan.planRevision;
       $('#append').disabled = state.plan.draft.length >= 20;
       $('#confirm').disabled = !!state.error || !steps.length;
       $('#confirm').onclick = () => perform(() => studio.execute(state.plan));
@@ -157,45 +172,25 @@ export async function workspace(host) {
     if (phase === 'planning' || (phase === 'ready' && pending)) { changeTab('assistant'); $('#feed').scrollTop = 0; }
     if (phase === 'ready' && done === 0) $('#feed').scrollTop = 0;
   }
-  $('#demo').hidden = host.offline;
-  $('#demo').onclick = () => {
-    studio.set({phase:'loading'});
-    input.value = '';
-    host.demo = !host.demo;
-    configureMode();
-    perform(async () => {
-      try { await studio.init(); }
-      catch (e) {
-        host.demo = !host.demo;
-        configureMode();
-        throw e;
-      }
-    });
-  };
-  function configureMode() {
-    const demo = host.offline || host.demo;
-    $('#demo').textContent = demo ? '返回 AI' : '离线试用';
-    $('#samples').replaceChildren();
-    $('#mode').textContent = demo ? '离线示例' : 'Anna AI';
-    $('#hint').textContent = demo ? '离线示例仅演示预设内容，不解读任意指令' : '调用 Anna AI 将消耗额度 · Ctrl + Enter 发送';
-    const examples = demo ? ['制作 5 页城市骑行计划','制作 3 页城市骑行计划','制作 1 页城市骑行封面'] :
-      ['为团队制作 5 页城市骑行计划','制作 6 页季度项目进展汇报','用 4 页介绍新产品的核心价值'];
-    function fill(text) {
-      changeTab('assistant');
-      input.value = text;
-      input.oninput();
-      input.focus();
-    }
+  function configureExamples() {
+    $('#mode').textContent = host.offline ? '本地预览' : 'Anna AI';
+    const examples = host.offline
+      ? ['制作 5 页城市骑行计划','制作 3 页城市骑行计划','制作 1 页城市骑行封面']
+      : ['为团队制作 5 页城市骑行计划','制作 6 页季度项目进展汇报','用 4 页介绍新产品的核心价值'];
     examples.forEach((title,i) => {
       const btn = document.createElement('button');
       const icon = document.createElement('b'), arrow = document.createElement('span');
       icon.textContent = ['◎','▥','◈'][i];
       arrow.textContent = '↗';
       btn.append(icon, title, arrow);
-      btn.onclick = () => fill(title);
+      btn.onclick = () => {
+        input.value = title;
+        input.oninput();
+        input.focus();
+      };
       $('#samples').append(btn);
     });
-    $('#example').onclick = () => fill(examples[0]);
+    $('#example').onclick = () => { changeTab('assistant'); input.focus(); };
   }
   input.disabled = mode.disabled = true;
   for (const tab of document.querySelectorAll('[data-tab]')) tab.onclick = () => changeTab(tab.dataset.tab);
@@ -211,7 +206,7 @@ export async function workspace(host) {
     if ($('#send').disabled) return;
     const prompt = input.value.trim();
     input.value = '';
-    perform(() => studio.submit(prompt, mode.value === 'direct'));
+    perform(() => studio.submit(prompt, mode.querySelector(':checked').value === 'direct'));
   };
   $('#cancel').onclick = () => { input.value = studio.state.input; studio.cancel(); input.focus(); };
   $('#retry').onclick = () => studio.retry?.();
@@ -224,10 +219,15 @@ export async function workspace(host) {
   $('#export').onclick = async () => {
     exporting = true;
     $('#export').disabled = true;
-    try { await download(studio.state.deck); }
+    const deck = studio.state.deck;
+    try {
+      await download(deck);
+      downloads.set(deck.deckId,deck.revision);
+      updateBackup(studio.state.deck);
+    }
     catch (e) { showError('导出失败：'+e.message); }
     finally { exporting = false; $('#export').disabled = !studio.state.deck.slides.length; }
   };
   await studio.init();
-  configureMode();
+  configureExamples();
 }

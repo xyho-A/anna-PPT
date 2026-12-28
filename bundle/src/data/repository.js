@@ -24,7 +24,6 @@ export function summary(record) {
 }
 
 export function repository(host) {
-  const key = () => host.demo ? primary + ':demo' : primary;
   async function read(key) {
     if (host.offline) return JSON.parse(localStorage.getItem(key));
     try {
@@ -54,17 +53,17 @@ export function repository(host) {
   const current = new Map();
   return {
     async load() {
-      const root = key();
+      const root = primary;
       const value = await read(root);
       current.set(root,value);
       if (value && !value.versions?.length) await this.save(value,true);
       return current.get(root);
     },
     versions() {
-      return (current.get(key())?.versions ?? []).map(entry=>({...entry}));
+      return (current.get(primary)?.versions ?? []).map(entry=>({...entry}));
     },
     async snapshot(revision) {
-      const root = key();
+      const root = primary;
       const record = current.get(root);
       const entry = record?.versions?.find(v=>v.revision === revision);
       if (!entry) throw Error('未找到该版本，请重新打开版本记录');
@@ -74,11 +73,11 @@ export function repository(host) {
       return host.invoke('read_snapshot',{snapshot,deckId,revision,digest:entry.digest});
     },
     list() {
-      const record = current.get(key());
+      const record = current.get(primary);
       return record ? [summary(record),...(record.archive || [])].sort((a,b)=>b.updatedAt-a.updatedAt) : [];
     },
     async get(id) {
-      const root = key();
+      const root = primary;
       const record = current.get(root);
       if (record?.deck.deckId === id) return record;
       if (!record?.archive?.some(item=>item.id === id)) throw Error('找不到会话');
@@ -87,7 +86,7 @@ export function repository(host) {
       return saved;
     },
     async save(value, opening = false) {
-      const root = key();
+      const root = primary;
       const previous = current.get(root);
       let archive = previous?.archive || [];
       if (previous && previous.deck.deckId !== value.deck.deckId) {

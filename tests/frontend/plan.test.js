@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {session} from '../../bundle/src/agent/session.js';
 import {Studio} from '../../bundle/src/agent/run.js';
 import {planMessage, revise, validateDraft} from '../../bundle/src/agent/plan.js';
 import {compile} from '../../bundle/src/deck/store.js';
@@ -7,7 +8,7 @@ import {compile} from '../../bundle/src/deck/store.js';
 async function setup() {
   const saved = [], writes = [];
   const host = {
-    demo:true,stream:()=>assert.fail('unexpected model request'),
+    stream:()=>assert.fail('unexpected model request'),
     storage:{get:async()=>null,set:async({value})=>value.deck && saved.push(value)},
     invoke:async(method,args)=>{
       if (method === 'create_snapshot') return {...args.deck,digest:'mock'};
@@ -18,18 +19,17 @@ async function setup() {
   };
   const app = new Studio(host,()=>{});
   await app.init();
+  app.ai = session({offline:true});
   return {app,saved,writes};
 }
-const field = (index,field,value)=>({type:'field',index,field,value});
+const editText = (index,value)=>({type:'text',index,value});
 
 test('only the latest edited plan can write and retains its original', async()=>{
   const {app,saved,writes} = await setup();
   await app.submit('制作 3 页城市骑行计划',false);
   const original = app.state.plan;
   app.edit({type:'remove',index:1});
-  app.edit(field(0,'title','周六出行'));
-  app.edit(field(0,'goal','外滩出发；公园集合'));
-  app.edit(field(0,'layout','compare'));
+  app.edit(editText(0,'周六出行\n对比外滩出发与公园集合两种方案'));
   app.edit({type:'move',index:1,value:-1});
   await app.execute(original);
   assert.equal(writes.length,0);
@@ -41,10 +41,10 @@ test('only the latest edited plan can write and retains its original', async()=>
   assert.equal(writes[1].slide.title,'周六出行');
   assert.equal(writes[1].slide.layout,'compare');
   assert.equal(writes[1].slide.blocks.length,2);
-  assert.equal(saved.at(-1).plan.draft[1].goal,'外滩出发；公园集合');
+  assert.equal(saved.at(-1).plan.draft[1].text,'周六出行\n对比外滩出发与公园集合两种方案');
   assert.ok(!writes[1].slide.blocks.includes('外滩出发；公园集合'));
   assert.equal(saved.at(-1).plan.original[0].title,'城市骑行计划');
-  assert.equal(saved.at(-1).plan.edits.length,5);
+  assert.equal(saved.at(-1).plan.edits.length,3);
   assert.equal(saved.at(-1).plan.draft.length,2);
 });
 
@@ -55,8 +55,7 @@ test('invalid drafts block confirmation and can be restored or cancelled',async(
   await app.execute();
   assert.equal(writes.length,0);
   assert.match(app.state.error,/第 2 步/);
-  app.edit(field(1,'title','行前准备'));
-  app.edit(field(1,'goal','头盔；水'));
+  app.edit(editText(1,'提醒大家带好头盔和水'));
   assert.equal(app.state.steps.length,2);
   app.edit({type:'restore'});
   assert.equal(app.state.steps.length,1);
@@ -71,28 +70,30 @@ test('editing revokes automatic execution',async()=>{
   const pending = app.submit('制作 1 页城市骑行计划',true);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(app.state.phase,'approved');
-  app.edit(field(0,'title','新路线'));
+  app.edit(editText(0,'新路线'));
   await pending;
   assert.equal(app.state.phase,'review');
   assert.equal(writes.length,0);
 });
 
-test('a changed operation is validated against original slide IDs',()=>{
+test('text edits cannot change a target or turn an update into a deletion',()=>{
   const deck = {slides:[{slideId:'a',title:'原始页',layout:'cover'}]};
   const plan = planMessage(compile(deck,[{action:'update',page:1,title:'新版',layout:'points',goal:'内容'}]));
-  const deletion = revise(plan,field(0,'action','delete'));
-  assert.equal(validateDraft(deck,deletion).steps[0].slideId,'a');
-  let conflict = revise(deletion,{type:'append',value:1});
-  conflict = revise(conflict,field(1,'goal','增加说明'));
-  conflict = revise(conflict,field(1,'title','说明'));
-  assert.match(validateDraft(deck,conflict).error,/待删除/);
+  const edited = revise(plan,editText(0,'说明如何删除旧路线'));
+  const [op] = validateDraft(deck,edited).steps;
+  assert.equal(op.slideId,'a');
+  assert.equal(op.method,'update_slide');
+  const deletion = planMessage(compile(deck,[{action:'delete',page:1}]));
+  assert.equal(revise(deletion,editText(0,'修改目标')),deletion);
+  const extra = revise(revise(deletion,{type:'append',value:1}),editText(1,'增加说明'));
+  assert.equal(validateDraft(deck,extra).steps[1].afterId,null);
 });
 
 test('a long brief reaches execution intact, with model wording and automatic layout',async()=>{
   const {app,writes} = await setup();
   const requests = [];
   const brief = '请结合队员的经验讨论三条路线的适用人群与安全注意事项。'.repeat(20);
-  app.host.demo = false;
+  app.ai = session(app.host);
   app.host.stream = req=>{
     requests.push(req);
     const response = requests.length === 1
@@ -101,7 +102,7 @@ test('a long brief reaches execution intact, with model wording and automatic la
     return [{event:'complete',content:{text:JSON.stringify(response)}}];
   };
   await app.submit('做一页骑行介绍',false);
-  app.edit(field(0,'goal',brief));
+  app.edit(editText(0,brief));
   assert.equal(app.state.steps[0].layout,'auto');
   assert.equal(requests.length,1);
   await app.execute();
@@ -110,16 +111,16 @@ test('a long brief reaches execution intact, with model wording and automatic la
   assert.equal(writes[0].approved.method,'add_slide');
   assert.equal(writes[0].slide.title,'按经验选择合适路线');
   assert.equal(writes[0].slide.layout,'compare');
-  assert.equal(app.state.plan.draft[0].title,'路线安排');
+  assert.equal(app.state.plan.draft[0].text,brief);
   assert.ok(!writes[0].slide.blocks.includes(brief));
 });
 
-test('manual layout choice wins over generated layout',async()=>{
+test('a single freeform brief can run with no layout or title fields',async()=>{
   const {app,writes} = await setup();
   await app.submit('制作 1 页城市骑行计划',false);
-  app.edit(field(0,'layout','points'));
+  app.edit(editText(0,'请对比两条不同的路线'));
   app.ai.execute = ()=>[{step:1,layout:'compare',blocks:['中文内容'.repeat(60)]}];
   await app.execute();
-  assert.equal(writes[0].slide.layout,'points');
+  assert.equal(writes[0].slide.layout,'compare');
   assert.equal(writes[0].slide.blocks[0].length,240);
 });

@@ -22,6 +22,17 @@ class ToolTests(unittest.TestCase):
             args["slide"] = self.slide
         return {**args, **changes}
 
+    def test_composition(self):
+        design = dict(bg="FFFFFF", art=[["ellipse", 640, 80, 200, 200, "FFBC45"]],
+                      boxes=[[40, 50, 500, 130, 42, "132455", 1], [40, 220, 420, 210, 24, "132455", 0]])
+        args = self.args("add_slide", self.deck, slide={**self.slide, "design": design})
+        self.assertEqual(apply("add_slide", args)["slides"][0]["design"], design)
+        for change in (dict(bg="url(example)"), dict(boxes=[]),
+                       dict(art=[["rect", 940, 0, 80, 100, "000000"]]), dict(html="unknown")):
+            with self.assertRaises(ValueError):
+                apply("add_slide", self.args("add_slide", self.deck,
+                      slide={**self.slide, "design": {**design, **change}}))
+
     def test_lifecycle(self):
         added = apply("add_slide", self.args("add_slide", self.deck))
         self.assertEqual(self.deck["slides"], [])

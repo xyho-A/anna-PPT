@@ -15,7 +15,7 @@
       <path d="M7 17l11 6 11-6M7 22l11 6 11-6" stroke="white" fill="none" stroke-width="2" stroke-linejoin="round"/>
       <path d="M6 13l12-6 12 6-12 6z" fill="white"/>
     </svg>
-    <strong>Deck Studio</strong><span id="mode">连接中</span><button id="demo" hidden disabled>离线试用</button>
+    <strong>Deck Studio</strong><span id="mode">连接中</span>
     <div id="name">未命名演示文稿</div>
     <button id="versions" disabled>版本</button>
     <button id="history" disabled>历史</button>
@@ -45,25 +45,24 @@
           </svg>
           <h1>从一个想法开始</h1>
           <p>描述主题或粘贴材料，先生成演示大纲</p>
-          <button id="example" disabled>试用示例 <span>↗</span></button>
+          <button id="example" disabled>开始创作 <span>↗</span></button>
         </div>
       </div>
-      <footer><button id="prev" aria-label="上一页">‹</button><span id="counter">0 / 0</span><button id="next" aria-label="下一页">›</button></footer>
+      <footer><button id="prev" aria-label="上一页">‹</button><span id="counter">0 / 0</span><button id="next" aria-label="下一页">›</button><small id="backup" hidden>调试临时稿，关闭前请导出</small></footer>
     </section>
     <section id="assistant">
       <h2><svg width="20" height="20" viewBox="0 0 24 24"><path d="M10 4Q11 13 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 4M19 1v7m-3.5-3.5h7"/></svg>演示助手</h2>
       <div id="feed">
         <div id="intro">
           <h3>你想做什么演示？</h3>
-          <p>告诉我主题、受众和页数。确认大纲后，我会逐页制作幻灯片。</p>
+          <p>告诉我主题、受众和页数。我会先规划，再逐页制作幻灯片。</p>
           <div id="samples"></div>
         </div>
         <details id="turns" hidden><summary>会话记录</summary><div id="records"></div></details>
         <div id="message" hidden></div>
         <div id="progress" role="status"></div>
-        <p id="brief-help" hidden>写下每页的创作思路。确认后，AI 会提炼标题、撰写正文并选择版式。</p>
         <div id="edit-tools" hidden>
-          <button id="append">＋ 添加步骤</button><button id="restore">恢复原稿</button>
+          <button id="append">＋ 添加一项</button><button id="restore">恢复原稿</button>
         </div>
         <ol id="plan"></ol>
       </div>
@@ -73,17 +72,20 @@
         <button id="stop" hidden>停止任务</button>
       </div>
       <div id="notice" role="alert" hidden></div>
-      <button id="pause" hidden>暂停直接执行，先编辑规划</button>
+      <button id="pause" hidden>先编辑规划</button>
       <div id="review" hidden><button id="cancel">取消</button><button class="primary" id="confirm">确认执行</button></div>
       <button id="retry" hidden>重试保存</button>
       <form>
         <textarea maxlength="8000" rows="4" aria-label="演示要求" placeholder="输入主题或粘贴材料…"></textarea>
         <div class="controls">
-          <select aria-label="执行模式"><option value="review">执行前确认</option><option value="direct">直接执行</option></select>
+          <fieldset id="execution" aria-label="执行模式" disabled>
+            <label><input type="radio" name="mode" value="review" checked><span>执行前确认</span></label>
+            <label><input type="radio" name="mode" value="direct"><span>直接执行</span></label>
+          </fieldset>
           <button class="primary" id="send" disabled>生成大纲 ↑</button>
         </div>
       </form>
-      <small id="hint"></small>
+      <small id="save-status" role="status"></small>
     </section>
   </main>
   <dialog id="replay" aria-labelledby="replay-title">

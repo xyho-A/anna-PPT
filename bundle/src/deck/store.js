@@ -1,5 +1,6 @@
+import {validDesign} from './design.js';
+
 export const layouts = {cover:'封面', points:'要点', compare:'对比', closing:'结论'};
-export const choices = {auto:'AI 自动选择',...layouts};
 const methods = {add:'add_slide', update:'update_slide', delete:'delete_slide'};
 const actions = new Map(Object.entries(methods).flatMap(([action, method]) =>
   [[action, action], [method, action]]));
@@ -17,8 +18,10 @@ function normalize(raw, index, empty) {
   let goal = raw.brief ?? raw.goal ?? raw.points;
   if (action === 'delete' && !goal) goal = '删除指定页面';
   if (Array.isArray(goal) && goal.every(p => typeof p === 'string')) goal = goal.join('；');
-  if (typeof goal !== 'string' || !goal.trim()) throw Error(prefix+'请填写创作要求');
-  return {action,page,title:raw.topic ?? raw.title,layout:raw.layout || 'auto',goal:goal.trim()};
+  if (typeof goal !== 'string' || !goal.trim()) throw Error(prefix+'请填写规划');
+  goal = goal.trim();
+  const title = raw.topic?.trim?.() || raw.title?.trim?.() || goal.split(/\r?\n/)[0];
+  return {action,page,title,layout:Object.hasOwn(layouts,raw.layout) ? raw.layout : 'auto',goal};
 }
 
 export function compile(deck, steps) {
@@ -33,11 +36,6 @@ export function compile(deck, steps) {
     if (!Number.isInteger(page) || page < min || page > deck.slides.length)
       throw Error(prefix+'原稿页码应为 '+min+' 至 '+deck.slides.length+' 的整数');
     const target = original[page];
-    if (action !== 'delete') {
-      if (typeof layout !== 'string' || !Object.hasOwn(choices, layout)) throw Error(prefix+'请选择自动或支持的版式');
-      if (typeof title !== 'string' || !title.trim() || /[\r\n]/.test(title))
-        throw Error(prefix+'请填写单行页面主题');
-    }
     const op = {method:methods[action], page, goal, title, layout, slideId:target};
     if (action === 'add') {
       op.afterId = tails.get(target) ?? target;
@@ -69,7 +67,17 @@ export function resolveContent(op,row) {
     ? row.title.replace(/\s+/g,' ').trim() : op.title;
   const suggested = typeof row.layout === 'string' && Object.hasOwn(layouts,row.layout)
     ? row.layout : 'points';
-  return {op:{...op,title,layout:op.layout === 'auto' ? suggested : op.layout},blocks};
+  const design = validDesign(row.design,blocks.length)
+    ? {bg:row.design.bg,art:row.design.art,boxes:row.design.boxes} : undefined;
+  return {op:{...op,title,design,style:row.style,layout:op.layout === 'auto' ? suggested : op.layout},blocks};
+}
+
+function chooseStyle(style,title) {
+  if (['classic','forest','signal','editorial'].includes(style)) return style;
+  if (/骑行|户外|环保|自然|生态|旅行|运动|cycling|travel|nature/i.test(title)) return 'forest';
+  if (/科技|智能|技术|数据|算法|软件|机器人|人工智能|\b(ai|tech|data)\b/i.test(title)) return 'signal';
+  if (/文化|艺术|教育|课程|设计|阅读|历史|art|design|education/i.test(title)) return 'editorial';
+  return 'classic';
 }
 
 export function argumentsFor(deck, approved, blocks, opId) {
@@ -78,6 +86,10 @@ export function argumentsFor(deck, approved, blocks, opId) {
   if (method === 'add_slide') scope.afterId = afterId;
   const args = {deck, approved:scope, slideId, opId, expectedRevision:deck.revision};
   if (method === 'add_slide') args.afterId = afterId;
-  if (method !== 'delete_slide') args.slide = {slideId,title,layout,blocks};
+  if (method !== 'delete_slide') {
+    const style = deck.slides.length ? deck.slides[0].style ?? 'classic' : chooseStyle(approved.style,title);
+    args.slide = {slideId,title,layout,blocks,style};
+    if (validDesign(approved.design,blocks.length)) args.slide.design = approved.design;
+  }
   return args;
 }

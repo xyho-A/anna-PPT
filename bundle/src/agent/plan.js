@@ -1,47 +1,47 @@
 import {compile} from '../deck/store.js';
 
-// Store the editable message separately from the operations with generated IDs.
+// Keep targets fixed while the user edits the narrative.
 export function planMessage(steps) {
-  const original = steps.map(({method,page,title,layout,goal}) => ({
-    action:method.replace('_slide',''),page,title,layout,goal
+  const original = steps.map(({method,page,title,goal}) => ({
+    action:method.replace('_slide',''),page,title,
+    text:title && !goal.startsWith(title) ? title+'\n'+goal : goal
   }));
-  return {id:crypto.randomUUID(), planRevision:0, original, draft:original, edits:[]};
+  return {id:crypto.randomUUID(),planRevision:0,original,draft:original,edits:[]};
 }
 
-export function revise(plan, change) {
-  const {type,index,field,value} = change;
+export function revise(plan,change) {
+  const {type,index,value} = change;
   let draft = plan.draft.slice();
   const current = draft[index];
   if (type === 'restore') draft = plan.original;
   else if (type === 'append') {
     if (draft.length >= 20) return plan;
-    draft.push({action:'add',page:value,title:'',layout:'auto',goal:''});
+    const deleted = new Set(draft.filter(s=>s.action==='delete').map(s=>s.page));
+    let page = value;
+    while (page>0 && deleted.has(page)) page--;
+    draft.push({action:'add',page,text:''});
   } else if (!current) return plan;
   else if (type === 'remove') draft.splice(index,1);
   else if (type === 'move') {
-    if (Math.abs(value) !== 1 || !draft[index+value]) return plan;
+    if (Math.abs(value)!==1 || !draft[index+value]) return plan;
     draft.splice(index,1);
     draft.splice(index+value,0,current);
-  } else if (type === 'field' && ['title','layout','goal','action','page'].includes(field)) {
-    if (current[field] === value) return plan;
-    const next = {...current,[field]:value};
-    if (field === 'action' && value !== 'add' && !next.page) next.page = 1;
-    draft[index] = next;
+  } else if (type === 'text' && current.action !== 'delete' && typeof value === 'string') {
+    if (current.text===value) return plan;
+    draft[index] = {...current,text:value};
   } else return plan;
 
-  // Coalesce consecutive keystrokes in one field into a single edit record.
   const edits = plan.edits.slice();
   const last = edits.at(-1);
-  if (type === 'field' && last?.type === type && last.index === index && last.field === field) edits.pop();
+  if (type==='text' && last?.type===type && last.index===index) edits.pop();
   const planRevision = plan.planRevision+1;
   edits.push({...change,planRevision});
-  return {...plan, planRevision, draft, edits};
+  return {...plan,planRevision,draft,edits};
 }
 
-export function validateDraft(deck, plan) {
+export function validateDraft(deck,plan) {
   try {
-    const rows = plan.draft.map(s => s.action === 'delete'
-      ? {...s,goal:'删除原稿第 '+s.page+' 页'} : {...s,title:s.title.trim()});
+    const rows = plan.draft.map(({action,page,text})=>({action,page,brief:text}));
     return {steps:compile(deck,rows),error:null};
   } catch (error) {
     return {steps:[],error:error.message};

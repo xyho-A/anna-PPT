@@ -26,6 +26,30 @@ test('actual PPTX contains editable text in order',async()=>{
 
 import {paginate} from '../../bundle/src/deck/layout.js';
 
+test('designed slides keep native graphics and text, unsafe layouts use the template',async()=>{
+  const design = {bg:'182735',art:[['ellipse',610,40,300,300,'EE6622']],
+    boxes:[[50,50,490,140,48,'FFFFFF',1],[50,240,490,90,24,'EEEEEE',0]]};
+  const slide = {layout:'cover',title:'自由构图',blocks:['正文'],design};
+  const deck = {slides:[slide]};
+  const parts = shapes(paginate(deck).slides[0],0,1);
+  assert.equal(parts[2].value,slide.title);
+  assert.equal(parts[2].x,50);
+  const context = {setTimeout,clearTimeout,setImmediate,console,Buffer,Uint8Array,ArrayBuffer,TextEncoder};
+  vm.runInNewContext(readFileSync(new URL('../../bundle/vendor/pptxgen.bundle.js',import.meta.url),'utf8'),context);
+  globalThis.PptxGenJS = context.PptxGenJS;
+  const zip = await context.JSZip.loadAsync(await presentation(deck).write({outputType:'uint8array'}));
+  const xml = await zip.file('ppt/slides/slide1.xml').async('string');
+  for (const value of ['ellipse','182735','<a:t>自由构图</a:t>','<a:t>正文</a:t>']) assert.ok(xml.includes(value));
+  for (const change of [{bg:'FFFFFF'},{boxes:[design.boxes[0],design.boxes[0]]},
+    {art:[['rect',920,0,200,200,'EE6622']]},{boxes:[]},{bg:'url()'}]) {
+    assert.deepEqual(shapes({...slide,design:{...design,...change}},0,1),shapes({...slide,design:null},0,1));
+  }
+  const long = '不截断正文'.repeat(200);
+  const pages = paginate({slides:[{...slide,blocks:[long]}]}).slides;
+  assert.ok(pages.length>1);
+  assert.equal(pages.flatMap(p=>p.items.map(i=>i.value)).join('').replaceAll('\n',''),long);
+});
+
 test('all layouts wrap, scale and paginate without losing characters or editing the source',()=>{
   for (const layout of ['cover','closing','compare','points']) {
     const body = '中英混排 Team ride 🚲，沿途补给。'.repeat(55)+'尾段';
@@ -66,4 +90,26 @@ test('continuation pages in the PPTX use native text and preserve the final para
     }
   }
   assert.equal(text.join(''),body);
+});
+
+
+import {argumentsFor,resolveContent} from '../../bundle/src/deck/store.js';
+
+test('first page selects the visual style and subsequent edits preserve it',()=>{
+  const op = {method:'add_slide',layout:'auto',slideId:'one'};
+  const art = new Set();
+  for (const style of ['classic','forest','signal','editorial']) {
+    const row = {style,title:'年度回顾',layout:'cover',blocks:['第一季度']};
+    const content = resolveContent(op,row);
+    const {slide} = argumentsFor({slides:[]},content.op,content.blocks,'first');
+    assert.equal(slide.style,style);
+    const deck = {slides:[slide]};
+    const next = argumentsFor(deck,{...content.op,method:'update_slide',style:'classic'},['第二季度'],'second');
+    assert.equal(next.slide.style,style);
+    const items = shapes(paginate(deck).slides[0],0,1);
+    art.add(JSON.stringify(items.map(({x,y,w,h})=>[x,y,w,h])));
+    for (const {x,y,w,h} of items) assert.ok(x>=0 && y>=0 && x+w<=960 && y+h<=540);
+  }
+  assert.equal(art.size,4);
+  assert.equal(argumentsFor({slides:[]},{...op,title:'城市骑行',style:'unknown'},[],'fallback').slide.style,'forest');
 });

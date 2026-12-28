@@ -24,10 +24,24 @@ export function samplePlan(input, deck) {
   return [{action,page,layout:/对比|结论/.test(input) ? layout : 'auto',title,goal:action === 'delete' ? '移除此页' : goal}];
 }
 
+// Hand-authored composition exercises the same interpreter as streamed designs.
+const rideCover = {
+  bg:'162F41',
+  art:[
+    ['rect',60,80,90,8,'FFB652'],
+    ['ellipse',598,72,278,278,'FFB652'],
+    ['ellipse',638,112,198,198,'162F41'],
+    ['ellipse',506,226,232,232,'70DEBC'],
+    ['ellipse',537,257,170,170,'162F41'],
+    ['rect',60,458,816,2,'70DEBC']
+  ],
+  boxes:[[60,115,436,140,66,'FFFFFF',1],[60,272,405,135,25,'ADECD9',0]]
+};
+
 export async function* sampleStream(steps) {
   for (const [i, step] of steps.entries()) {
     await new Promise(resolve => setTimeout(resolve, 370));
-    const match = sample.find(([,,goal]) => goal === step.goal);
+    const match = sample.find(([,title,goal]) => goal === step.goal || title+'\n'+goal === step.goal);
     const routes = /三种|三条|难度/.test(step.goal);
     const layout = step.layout === 'auto' ? match?.[0] || (routes || /对比/.test(step.goal) ? 'compare' : 'points') : step.layout;
     // Only authored examples are available offline. Never paste a brief into the body.
@@ -38,6 +52,7 @@ export async function* sampleStream(steps) {
       '挑战 · 山地爬坡线，适合有经验的骑手，出发前确认补给点。'
     ] : example[3];
     const title = routes ? '三条路线，按经验选择' : step.title;
-    yield JSON.stringify({step:i+1,title,layout,blocks}) + '\n';
+    const design = layout==='cover' && !routes ? rideCover : undefined;
+    yield JSON.stringify({step:i+1,title,layout,blocks,design}) + '\n';
   }
 }

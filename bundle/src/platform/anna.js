@@ -1,12 +1,25 @@
 export async function connect() {
   const offline = window === window.top && ['localhost','127.0.0.1'].includes(location.hostname);
+  const applyTheme = ({theme})=>{
+    document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+  };
+  const system = window.matchMedia('(prefers-color-scheme: dark)');
+  const localTheme = ()=>applyTheme({theme:system.matches ? 'dark' : 'light'});
+  const initial = new URLSearchParams(location.search).get('theme');
+  if (initial) applyTheme({theme:initial});
+  else localTheme();
   let anna;
   if (!offline) {
     const { AnnaAppRuntime } = await import('/static/anna-apps/_sdk/latest/index.js');
     anna = await AnnaAppRuntime.connect();
+    if (anna.onThemeChange) anna.onThemeChange(applyTheme);
+    else anna.on('theme.changed',applyTheme);
+  } else {
+    system.addEventListener('change',localTheme);
   }
   return {
     offline,
+    development:!offline && /\/dev\//.test(location.pathname),
     storage: anna?.storage,
     stream(request) {
       if (!anna?.llm?.stream) throw Error('当前宿主不支持流式生成');

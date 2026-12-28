@@ -17,8 +17,6 @@ svg:not(.brand):not(#empty svg) {fill:none;stroke:currentColor;stroke-width:1.8;
 header,footer,h2,.bar,.controls,#review {display:flex;align-items:center;gap:10px}
 header {height:68px;flex:none;border-bottom:1px solid var(--border);padding:0 22px}
 header strong {font-size:19px;letter-spacing:-.7px;white-space:nowrap}
-#demo {font-size:12px;padding:4px 7px;color:var(--blue)}
-@media(max-width:520px){header:has(#demo:not([hidden])) #mode {display:none} #demo {margin-right:auto}}
 #mode,h2 small {font-size:12px;color:var(--blue);background:#eff1ff;padding:2px 8px;border-radius:6px;white-space:nowrap}
 #name {flex:1;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 main {flex:1;min-height:0;display:grid;grid-template-columns:clamp(144px,14vw,210px) minmax(0,1fr) clamp(330px,28vw,410px)}
@@ -64,7 +62,7 @@ li {padding:11px 0;border-bottom:1px solid var(--border)}
 li small {color:var(--blue)}
 li.done small {color:#168066}
 li strong {display:block;margin:3px 0}
-li p,#hint {font-size:12px}
+li p,#save-status {font-size:12px}
 #notice {padding:9px;background:#fff1ec;color:#a43b1b;border-radius:8px;max-height:110px;overflow:auto}
 #review,#retry {margin-top:10px}
 #confirm {flex:1}
@@ -72,9 +70,21 @@ form {padding:10px;margin-top:14px;border:1px solid #d1d8e9;border-radius:14px;b
 form:focus-within {border-color:#8494ef;box-shadow:0 0 0 3px #eef1ff}
 textarea {width:100%;resize:none;display:block;border:none;outline:none;padding:4px;background:white}
 textarea::placeholder {color:#8893ab}
-.controls {margin-top:7px}
+.controls {margin-top:8px;flex-wrap:wrap;gap:8px}
+#execution {display:flex;flex:1 0 100%;min-inline-size:0;border:none;margin:0;padding:4px;border-radius:11px;background:#edf0f8}
+#execution label {flex:1;position:relative;cursor:pointer}
+#execution input {position:absolute;opacity:0;width:1px;height:1px}
+#execution span {display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 2px;font-size:14px;font-weight:600;border-radius:8px;color:#57627b}
+#execution span::before {content:"";width:12px;height:12px;box-sizing:border-box;border:1.5px solid currentColor;border-radius:50%}
+#execution input:checked + span {background:white;color:#304bdf;box-shadow:0 1px 5px #283d7226}
+#execution input:checked + span::before {border-width:4px}
+#execution input:focus-visible + span {outline:2px solid var(--blue)}
+#execution:disabled {opacity:.55}
+#send {width:100%;font-weight:600}
+@media(max-height:520px){#execution span {padding:3px;font-size:12px} #send {padding:4px} .controls {gap:3px}}
 select {font-size:13px;padding:7px 4px;border:none;background:#f4f6fa}
-#hint {color:var(--muted);padding:10px 0 14px;text-align:center}
+#save-status {color:var(--muted);padding:7px 0 12px;text-align:center}
+#save-status:empty {padding:0 0 16px}
 @media(max-width:1050px){main{grid-template-columns:0 minmax(0,1fr) 320px}aside{display:none}#empty p{font-size:12px}}
 @media(max-width:760px){
   header {height:52px;padding:0 10px;gap:6px}
@@ -94,7 +104,7 @@ select {font-size:13px;padding:7px 4px;border:none;background:#f4f6fa}
   #example {padding:4px 9px}
 }
 @media(max-height:520px){
-  #assistant h2,#hint,#empty svg,.bar {display:none}
+  #assistant h2,#save-status,#empty svg,.bar {display:none}
   #feed {padding:5px 0}
   form {margin:4px 0;padding:4px}
   textarea {height:34px}
@@ -110,18 +120,13 @@ select {font-size:13px;padding:7px 4px;border:none;background:#f4f6fa}
 #review,#pause {margin:10px 0 15px}
 #plan .step-editor {border:1px solid var(--border);border-radius:12px;margin:0 1px 10px;padding:10px;background:#fafbff}
 #plan .step-editor:focus-within {border-color:#8694ff;background:#f6f7ff}
-.step-head,.step-title {display:flex;align-items:center;gap:4px}
+.step-head {display:flex;align-items:center;gap:4px}
+.step-editor textarea {padding:4px 0 0;background:transparent;border:0;font-size:14px;line-height:1.65;resize:none;max-height:250px}
+.step-head button {color:var(--muted)}
 .step-head b {color:var(--blue);font-size:13px;margin-right:3px}
 .step-head button {background:transparent;font-size:16px;border:none;padding:1px 5px;min-width:24px}
 .step-head button:first-of-type {margin-left:auto}
 .step-head button:last-child:hover {color:#ba352b;background:#ffefec}
-.step-head select {padding:4px 0;font-size:12px;min-width:0}
-.step-title {margin:8px 0;gap:6px}
-.step-title select {padding:7px 3px;color:var(--blue);background:#e9edff}
-.step-title input,.step-editor textarea {border:1px solid var(--border);border-radius:7px;padding:7px;outline:none;color:inherit;font:inherit;min-width:0}
-.step-title input {flex:1;font-weight:600}
-.step-editor textarea {resize:vertical;min-height:58px;font-size:13px}
-.step-title input:focus,.step-editor textarea:focus {border-color:var(--blue)}
 .step-editor .delete-target {color:#a43b1b;margin-top:10px}
 #notice {flex-shrink:0}
 @media(max-height:420px){#edit-tools {position:static} #review {margin:2px 0} #review button {padding:4px 12px} #notice {max-height:36px}}
@@ -166,7 +171,7 @@ dialog [role=alert] {color:#ac3129}
   .file-row .slide {width:64px}
   #library,#editor {padding:14px}
 }
-@media(max-width:390px){header:has(#demo:not([hidden])) .brand,header #export svg {display:none}}
+
 @media(max-height:520px){
   #canvas .bar {display:flex;height:38px}
   #stage {width:min(100%,calc((100cqh - 80px) * 1.77778))}
@@ -174,14 +179,7 @@ dialog [role=alert] {color:#ac3129}
   #queue {max-height:30px}
 }
 
-#brief-help {margin:6px 0;font-size:13px}
-.step-editor .brief-label {display:block;color:var(--muted);margin:7px 0 4px}
-.step-editor textarea {line-height:1.6;min-height:80px}
-.step-title select {max-width:45%}
 
-#plan details summary {font-size:12px;color:var(--muted);cursor:pointer}
-#plan details p {white-space:pre-wrap}
-#plan .step-editor textarea {max-height:250px}
 
 /* Read-only version playback */
 #replay {width:min(1040px,95vw);max-width:95vw;max-height:94dvh;padding:20px;box-shadow:0 18px 60px #0b194333}
@@ -219,3 +217,25 @@ dialog [role=alert] {color:#ac3129}
   header button {font-size:11px;padding:6px 5px}
   #retention {font-size:11px}
 }
+
+/* Host appearance affects the workspace only. Slide colors are part of the document. */
+:root[data-theme=dark] {color-scheme:dark;color:#eef2fc;background:#171b26;--blue:#a5b6ff;--border:#353d52;--muted:#aab5cc}
+[data-theme=dark] :is(dialog,button,textarea,select,input,#edit-tools) {background:#202638;color:inherit}
+[data-theme=dark] :is(header,aside,#assistant,nav,dialog,#edit-tools) {background:#171b26}
+[data-theme=dark] #canvas {background:radial-gradient(#283043 .85px,transparent 1px) 0 0/17px 17px,#10141d}
+[data-theme=dark] :is(.bar,footer) {color:var(--muted)}
+[data-theme=dark] :is(form,dialog input,dialog textarea,dialog select,.placeholder,#plan .step-editor,#rail .slide,#version-preview,.file-row .slide) {border-color:var(--border)}
+[data-theme=dark] :is(.placeholder,#plan .step-editor,#turns article,form,#execution,#recover-confirm) {background:#202638}
+[data-theme=dark] :is(#mode,h2 small,#message,nav .current,#example,#samples b,#rail .selected,#timeline [aria-pressed=true]) {background:#293356;color:#bdcaff}
+[data-theme=dark] :is(#rail .selected,#plan .step-editor:focus-within,#timeline [aria-pressed=true],form:focus-within) {border-color:#8494ef;box-shadow:none}
+[data-theme=dark] :is(#execution span,#samples span) {color:#acb6cb}
+[data-theme=dark] #execution {background:#141927}
+[data-theme=dark] #execution input:checked + span {background:#344579;color:#eef2ff}
+[data-theme=dark] :is(button:not(.primary):hover,select:hover) {background:#303b5d;color:#dfe5ff}
+[data-theme=dark] .primary {background:#5064e9;color:white}
+[data-theme=dark] :is(#empty,#version-preview:empty) {background:#202638;color:#eef2fc}
+[data-theme=dark] #version-preview:not(:has(span)) {background:#202638}
+[data-theme=dark] :is(#notice,#stop,#delete-page:hover) {background:#492731;border-color:#783744;color:#ffbcb5}
+[data-theme=dark] :is(dialog [role=alert],.delete-target) {color:#ffbcb5}
+[data-theme=dark] li.done small {color:#69d4be}
+[data-theme=dark] :is(.step-editor textarea,.step-head button) {background:transparent}

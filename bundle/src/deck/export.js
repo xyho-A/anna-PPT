@@ -14,7 +14,7 @@ export function presentation(deck) {
       const {x,y,w,h,color,value,size,bold} = item;
       const box = {x:x/72,y:y/72,w:w/72,h:h/72};
       if (value === undefined) {
-        page.addShape(ppt.ShapeType.rect, {...box,fill:{color},line:{transparency:100}});
+        page.addShape(item.circle ? ppt.ShapeType.ellipse : ppt.ShapeType.rect, {...box,fill:{color},line:{transparency:100}});
       } else {
         page.addText(value, {...box,margin:0,fontFace:'Microsoft YaHei',fontSize:size,
           bold,color,lineSpacing:size*1.25,valign:'middle',align:'left',fit:'shrink',paraSpaceAfter:0,lang:'zh-CN'});

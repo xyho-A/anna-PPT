@@ -119,6 +119,8 @@ export class Studio {
     if (!idle(this.state.phase) || revision !== this.state.deck.revision) throw Error('文稿已变化，请重新打开编辑器');
     const {deck,messages,phase} = this.state;
     const [op] = compile(deck,[{...values,action,page,goal:'手动编辑'}]);
+    if (action==='update' && deck.slides[page-1].layout===op.layout)
+      op.design = deck.slides[page-1].design;
     this.tasks.invalidate();
     this.set({phase:'saving',error:null});
     try {

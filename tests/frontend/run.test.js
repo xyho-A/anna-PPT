@@ -120,7 +120,7 @@ test('five-page cycling outline accepts numbered pages and unnumbered entries', 
 
 test('planning errors identify the field and preserve original page checks',()=>{
   const blank = {slides:[]}, existing = {slides:[{slideId:'first'}]};
-  assert.throws(()=>compile(blank,[step,{...step,goal:''}]), /第 2 步.*创作要求/);
+  assert.throws(()=>compile(blank,[step,{...step,goal:''}]), /第 2 步.*规划/);
   assert.throws(()=>compile(blank,[{...step,action:'delete'}]), /空文稿/);
   assert.throws(()=>compile(existing,[{...step,action:'update',page:'2'}]), /原稿页码/);
   assert.throws(()=>compile(existing,[{...step,action:'delete',page:1},{...step,page:'1'}]), /待删除/);

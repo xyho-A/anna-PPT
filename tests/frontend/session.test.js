@@ -12,7 +12,6 @@ function deferred() {
 async function setup() {
   const memory = new Map();
   const host = {
-    demo:true,
     stream:()=>assert.fail('must not call model'),
     storage:{get:async({key})=>({value:memory.get(key)}),
       set:async({key,value})=>memory.set(key,structuredClone(value))},
@@ -31,7 +30,19 @@ async function setup() {
   return {app,host,memory};
 }
 
-test('archives preserve conversations, edits, original IDs and demo isolation',async()=>{
+test('custom design persists across text edits and is released on layout change',async()=>{
+  const {app} = await setup();
+  const design = {bg:'FFFFFF',art:[],boxes:[[20,30,710,120,42,'000000',1],[20,200,710,200,24,'333333',0]]};
+  app.ai.execute = ()=>[{step:1,blocks:['内容'],design}];
+  await app.submit('自由设计',false);
+  await app.execute();
+  await app.manual('update',1,page,1);
+  assert.deepEqual(app.state.deck.slides[0].design,design);
+  await app.manual('update',1,{...page,layout:'points'},2);
+  assert.equal(app.state.deck.slides[0].design,undefined);
+});
+
+test('archives preserve conversations, edits and original IDs',async()=>{
   const {app,host} = await setup();
   await app.submit('整理材料',false);
   await app.execute();
@@ -47,10 +58,8 @@ test('archives preserve conversations, edits, original IDs and demo isolation',a
   assert.equal(refresh.state.deck.slides[0].title,page.title);
   assert.equal(refresh.state.messages[0].input,'整理材料');
   assert.equal(refresh.state.messages.length,2);
-  host.demo=false;
-  await refresh.init();
-  assert.equal(refresh.repo.list().length,1);
-  assert.equal(refresh.state.deck.slides.length,0);
+  assert.equal(refresh.repo.list().length,2);
+  assert.equal(refresh.state.deck.deckId,id);
 });
 
 test('queued requests plan in FIFO order against committed revisions',async()=>{
@@ -137,7 +146,6 @@ test('stopping a waiting stream returns immediately without another request',asy
   const {host} = await setup();
   const waiting = deferred();
   let calls = 0;
-  host.demo = false;
   host.stream = () => {
     calls++;
     return {[Symbol.asyncIterator](){ return this; },next:()=>waiting.promise};

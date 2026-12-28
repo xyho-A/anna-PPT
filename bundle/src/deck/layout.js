@@ -1,3 +1,5 @@
+import {compose} from './design.js';
+
 // Logical slides stay editable as a whole. Both preview and PPTX consume these
 // physical pages, so a line break or continuation never changes an operation ID.
 const context = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
@@ -93,6 +95,8 @@ function groups(slide) {
 }
 
 function paginateSlide(slide,source) {
+  const composition = slide.design && compose(slide,fit);
+  if (composition) return [{source,slideId:slide.slideId,part:1,parts:1,composition}];
   const hero = ['cover','closing'].includes(slide.layout);
   const heading = fit([slide.title],hero ? 607 : 862,hero ? 181 : 98,hero ? 51 : 37,true);
   const titleLines = heading.lines[0];
@@ -103,7 +107,7 @@ function paginateSlide(slide,source) {
   }
   for (const group of groups(slide)) parts.push({...group,heading:titleLines.join('\n')});
   return parts.map((part,i)=>({...part,source,part:i+1,parts:parts.length,slideId:slide.slideId,
-    layout:slide.layout,titleSize:heading.size}));
+    style:slide.style,layout:slide.layout,titleSize:heading.size}));
 }
 
 const cache = new WeakMap();
