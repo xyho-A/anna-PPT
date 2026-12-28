@@ -1,0 +1,48 @@
+# Anna local state, credentials and private recordings
+.anna/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+/fixtures/private/
+/recordings/
+
+# Python / uv (keep uv.lock)
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# JS tooling and build output (bundle/ is source)
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+playwright-report/
+test-results/
+
+# Local exports, snapshots and logs
+/exports/
+/snapshots/
+/tmp/
+*.log
+~$*
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# docs
+docs/
