@@ -33,10 +33,15 @@ class ToolTests(unittest.TestCase):
         deleted = apply("delete_slide", self.args("delete_slide", edited))
         self.assertEqual((deleted["revision"], deleted["slides"]), (3, []))
 
+    def test_long_content_is_preserved(self):
+        self.slide["blocks"] = ["远超旧限制的中文段落" * 80, "最后一段"]
+        result = apply("add_slide", self.args("add_slide", self.deck))
+        self.assertEqual(result["slides"][0]["blocks"], self.slide["blocks"])
+
     def test_invalid(self):
         for change in (dict(expectedRevision=1), dict(afterId="missing"),
                        dict(slide={**self.slide, "title": "越权"}),
-                       dict(slide={**self.slide, "blocks": ["长" * 53]})):
+                       dict(slide={**self.slide, "blocks": ["   "]})):
             self.assertFalse(invoke("add_slide", self.args("add_slide", self.deck, **change))["success"])
         self.assertFalse(invoke("delete_slide", self.args("delete_slide", self.deck))["success"])
         self.assertFalse(invoke("unknown", {})["success"])

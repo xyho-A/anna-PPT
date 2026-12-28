@@ -1,10 +1,12 @@
+import {paginate} from '../deck/layout.js';
+
 const primary = 'deck-studio:current:v1';
 
 export function summary(record) {
   const {deck,updatedAt,input,messages} = record;
   return {id:deck.deckId, title:deck.slides[0]?.title || '未命名演示文稿',
     prompt:messages?.find(m=>m.input)?.input.slice(0,80) || input?.slice(0,80) || '',
-    count:deck.slides.length, cover:deck.slides[0], updatedAt:updatedAt || Date.now()};
+    count:paginate(deck).slides.length, cover:paginate(deck).slides[0], updatedAt:updatedAt || Date.now()};
 }
 
 export function repository(host) {

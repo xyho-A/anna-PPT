@@ -1,6 +1,7 @@
 import {Studio, idle, running} from '../agent/run.js';
 import {historyPanel, renderMessages} from './history.js';
 import {pageEditor} from './editor.js';
+import {paginate} from '../deck/layout.js';
 import {renderSlide} from '../deck/render.js';
 import {download} from '../deck/export.js';
 import {renderPlan} from './plan.js';
@@ -29,15 +30,16 @@ export async function workspace(host) {
     }
   }
   function select(i) {
-    const deck = studio.state.deck, count = deck.slides.length;
+    const deck = paginate(studio.state.deck), count = deck.slides.length;
     selected = Math.max(0, Math.min(count-1, i));
     $('#empty').hidden = count > 0;
     $('#slide').replaceChildren();
     if (count) renderSlide($('#slide'),deck,selected);
-    if (count && $('#slide').clientWidth && Array.from($('#slide').children).some(el =>
-      el.scrollHeight > el.clientHeight+2 || el.scrollWidth > el.clientWidth+2)) {
-      $('#position').textContent = '第 '+(selected+1)+' 页 · 内容溢出，请精简或拆页';
-    } else $('#position').textContent = count ? '第 '+(selected+1)+' 页' : '空白画布';
+    const page = deck.slides[selected];
+    const grouped = count !== studio.state.deck.slides.length;
+    const label = grouped ? '第 '+(selected+1)+' 页 · 主题 '+(page.source+1)+' ('+page.part+'/'+page.parts+')' : '第 '+(selected+1)+' 页';
+    $('#position').textContent = count ? label : '空白画布';
+    $('#position').title = grouped ? '编辑和删除作用于该主题的全部续页' : '';
     $('#counter').textContent = (count ? selected+1 : 0)+' / '+count;
     $('#prev').disabled = !selected;
     $('#next').disabled = selected+1 >= count;
@@ -61,7 +63,7 @@ export async function workspace(host) {
     input.oninput();
     changeTab('canvas');
   });
-  pageEditor(studio,()=>selected);
+  pageEditor(studio,()=>paginate(studio.state.deck).slides[selected]?.source ?? 0);
   $('#stop').onclick = () => perform(()=>studio.stop());
   $('#resume').onclick = () => perform(()=>studio.next());
   function renderTasks({pending,phase}) {
@@ -109,10 +111,13 @@ export async function workspace(host) {
       $('#progress').textContent += '。仅停止本地写入，远端生成可能仍会消耗额度。';
     }
     const review = phase === 'review';
-    $('#review').hidden = $('#edit-tools').hidden = !review;
+    $('#brief-help').hidden = $('#review').hidden = $('#edit-tools').hidden = !review;
     $('#pause').hidden = phase !== 'approved';
     $('form').hidden = $('#hint').hidden = review;
     if (review) {
+      $('#brief-help').textContent = host.offline || host.demo
+        ? '可自由描述创作思路。离线模式只演示预设内容，试试写「对比三种难度的骑行路线」。'
+        : '写下每页的创作思路。确认后，AI 会提炼标题、撰写正文并选择版式。';
       $('#restore').disabled = !state.plan.planRevision;
       $('#append').disabled = state.plan.draft.length >= 20;
       $('#confirm').disabled = !!state.error || !steps.length;
@@ -124,13 +129,14 @@ export async function workspace(host) {
     if (!typing) renderPlan($('#plan'), state, edit);
     if (deck !== lastDeck) {
       $('#name').textContent = deck.slides[0]?.title || '未命名演示文稿';
-      $('#total').textContent = deck.slides.length;
-      rail.replaceChildren(...deck.slides.map((slide, i) => {
+      const pages = paginate(deck);
+      $('#total').textContent = pages.slides.length;
+      rail.replaceChildren(...pages.slides.map((slide, i) => {
         const button = document.createElement('button');
         const num = document.createElement('small'), thumb = document.createElement('div');
-        num.textContent = String(i+1).padStart(2,'0');
+        num.textContent = String(i+1).padStart(2,'0')+(slide.part>1 ? ' · 续页' : '');
         thumb.className = 'slide';
-        renderSlide(thumb,deck,i);
+        renderSlide(thumb,pages,i);
         button.append(num,thumb);
         button.onclick = () => select(i);
         return button;
@@ -141,7 +147,7 @@ export async function workspace(host) {
         empty.textContent = '暂无页面';
         rail.append(empty);
       }
-      const index = deck.slides.findIndex(s => s.slideId === active);
+      const index = pages.slides.findIndex(s => s.slideId === active);
       select(index >= 0 ? index : selected);
       lastDeck = deck;
     }
@@ -169,7 +175,7 @@ export async function workspace(host) {
     $('#demo').textContent = demo ? '返回 AI' : '离线试用';
     $('#samples').replaceChildren();
     $('#mode').textContent = demo ? '离线示例' : 'Anna AI';
-    $('#hint').textContent = demo ? '仅使用城市骑行样本，不调用模型' : '调用 Anna AI 将消耗额度 · Ctrl + Enter 发送';
+    $('#hint').textContent = demo ? '离线示例仅演示预设内容，不解读任意指令' : '调用 Anna AI 将消耗额度 · Ctrl + Enter 发送';
     const examples = demo ? ['制作 5 页城市骑行计划','制作 3 页城市骑行计划','制作 1 页城市骑行封面'] :
       ['为团队制作 5 页城市骑行计划','制作 6 页季度项目进展汇报','用 4 页介绍新产品的核心价值'];
     function fill(text) {

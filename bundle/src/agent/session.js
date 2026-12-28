@@ -17,7 +17,7 @@ export function session(host) {
         return steps.map((_, i) => ({step:i+1,blocks:[]}));
       }
       const plan = steps.map(({method, page, title, layout, goal}, i) =>
-        ({step:i+1,method,page,title,layout,goal}));
+        ({step:i+1,method,page,topic:title,layout,brief:goal}));
       return lines((host.offline || host.demo) ? sampleStream(steps) : tokens(host.stream(request('execute', input, deck, plan)), onBatch, signal));
     }
   };

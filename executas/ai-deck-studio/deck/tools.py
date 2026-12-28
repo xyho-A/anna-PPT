@@ -45,7 +45,7 @@ def apply(method, args):
     if method == "add_slide":
         anchor = args["afterId"]
         require(anchor == approved["afterId"] and (anchor is None or anchor in ids), "插入位置无效")
-        require(target not in ids and len(ids) < 20, "页面已存在或超出 20 页")
+        require(target not in ids and len(ids) < 20, "页面已存在或超出 20 个主题")
         pages.insert(0 if anchor is None else ids.index(anchor) + 1, slide)
     else:
         require(target in ids, "目标页不存在")

@@ -15,7 +15,7 @@ export function revise(plan, change) {
   if (type === 'restore') draft = plan.original;
   else if (type === 'append') {
     if (draft.length >= 20) return plan;
-    draft.push({action:'add',page:value,title:'',layout:'points',goal:''});
+    draft.push({action:'add',page:value,title:'',layout:'auto',goal:''});
   } else if (!current) return plan;
   else if (type === 'remove') draft.splice(index,1);
   else if (type === 'move') {

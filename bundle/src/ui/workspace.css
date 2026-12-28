@@ -173,3 +173,12 @@ dialog [role=alert] {color:#ac3129}
   #tasks:not([hidden]) ~ form textarea {height:30px}
   #queue {max-height:30px}
 }
+
+#brief-help {margin:6px 0;font-size:13px}
+.step-editor .brief-label {display:block;color:var(--muted);margin:7px 0 4px}
+.step-editor textarea {line-height:1.6;min-height:80px}
+.step-title select {max-width:45%}
+
+#plan details summary {font-size:12px;color:var(--muted);cursor:pointer}
+#plan details p {white-space:pre-wrap}
+#plan .step-editor textarea {max-height:250px}

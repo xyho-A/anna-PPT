@@ -1,7 +1,8 @@
+import {paginate} from '../deck/layout.js';
 import {layouts} from '../deck/store.js';
 import {idle} from '../agent/run.js';
 
-const limits = {cover:[1,1,52],points:[2,4,46],compare:[2,2,56],closing:[1,2,46]};
+
 
 export function pageEditor(studio,index) {
   const $ = s=>document.querySelector(s);
@@ -12,8 +13,7 @@ export function pageEditor(studio,index) {
   dialog.oncancel = e=>{ if (saving) e.preventDefault(); };
   $('#close-editor').onclick = $('#discard').onclick = ()=>{ if (!saving) dialog.close(); };
   function describe() {
-    const [low,high,max] = limits[layout.value];
-    $('#capacity').textContent = (low===high ? low : low+'–'+high)+' 条正文，每条最多 '+max+' 字';
+    $('#capacity').textContent = (layout.value === 'compare' ? '建议每行写一个对比项。' : '')+'内容较长时自动换行、缩放或生成续页。';
   }
   layout.onchange = describe;
   async function open(action) {
@@ -25,6 +25,17 @@ export function pageEditor(studio,index) {
     $('#editor-title').textContent = deleting ? '删除第 '+page+' 页' : edit ? '编辑第 '+page+' 页' : '添加页面';
     $('#edit-description').textContent = deleting ? '确定删除「'+slide.title+'」？此操作无法撤销。' :
       edit ? '直接修改当前页，不调用 AI。' : page ? '将插入第 '+page+' 页之后。' : '创建第一页。';
+    const parts = paginate(deck).slides.filter(s=>s.source===i).length;
+    if (paginate(deck).slides.length !== deck.slides.length && parts === 1) {
+      const displayed = paginate(deck).slides.findIndex(s=>s.source===i)+1;
+      $('#editor-title').textContent = deleting ? '删除第 '+displayed+' 页' : edit ? '编辑第 '+displayed+' 页' : '添加页面';
+      if (action === 'add') $('#edit-description').textContent = '将插入第 '+displayed+' 页之后。';
+    }
+    if (parts > 1) {
+      $('#editor-title').textContent = deleting ? '删除整个主题？' : edit ? '编辑整个主题' : '添加页面';
+      $('#edit-description').textContent = action === 'add' ? '插入该主题全部续页之后。' :
+        '「'+slide.title+'」共 '+parts+' 页，将一起'+(deleting ? '删除，无法撤销。' : '编辑并重新分页。');
+    }
     $('#page-fields').hidden = deleting;
     title.value = edit ? slide.title : '';
     layout.value = edit ? slide.layout : page ? 'points' : 'cover';
@@ -37,10 +48,8 @@ export function pageEditor(studio,index) {
     save.onclick = async()=>{
       if (saving) return;
       const blocks = body.value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
-      const [low,high,max] = limits[layout.value];
-      if (!deleting && (!title.value.trim() || blocks.length<low || blocks.length>high ||
-          blocks.some(s=>s.length>max))) {
-        error.textContent = '请填写标题并检查正文条数与字数';
+      if (!deleting && (!title.value.trim() || !blocks.length)) {
+        error.textContent = '请填写标题和正文';
         return;
       }
       saving = save.disabled = true;

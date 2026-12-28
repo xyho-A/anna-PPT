@@ -1,4 +1,4 @@
-import {compile, argumentsFor} from '../deck/store.js';
+import {compile, argumentsFor, resolveContent} from '../deck/store.js';
 import {repository} from '../data/repository.js';
 import {planMessage, revise, validateDraft} from './plan.js';
 import {session} from './session.js';
@@ -141,19 +141,22 @@ export class Studio {
     const signal = this.tasks.controller.signal;
     this.set({phase:'writing'});
     const runId = crypto.randomUUID();
+    const written = [];
     let count = 0;
     try {
       const source = this.ai.execute(input,deck,steps,()=>{ if (!signal.aborted) this.set({batch:true}); },signal);
       for await (const row of untilStopped(source,signal)) {
         if (signal.aborted) return;
         if (row.step !== count+1 || !steps[count]) throw Error('步骤顺序异常，已暂停写入');
-        const op = steps[count];
-        const args = argumentsFor(this.state.deck,op,row.blocks,runId+':'+count);
+        const {op,blocks} = resolveContent(steps[count],row);
+        const args = argumentsFor(this.state.deck,op,blocks,runId+':'+count);
         const next = await this.host.invoke(op.method,args);
         if (signal.aborted) return;
         if (next.revision !== base+count+1 || next.deckId !== deck.deckId) throw Error('页面版本不符');
-        const result = steps.slice(0,++count).map(s=>({add_slide:'新增',update_slide:'修改',delete_slide:'删除'})[s.method]+'「'+s.title+'」').join('、');
-        const checkpoint = {deck:next,done:count,steps,input,plan:confirmed,messages:[...this.beforeRun,{input,result}]};
+        written.push(op);
+        count++;
+        const result = written.map(s=>({add_slide:'新增',update_slide:'修改',delete_slide:'删除'})[s.method]+'「'+s.title+'」').join('、');
+        const checkpoint = {deck:next,done:count,steps:[...written,...steps.slice(count)],input,plan:confirmed,messages:[...this.beforeRun,{input,result}]};
         while (!signal.aborted) {
           try {
             this.saving = this.repo.save(checkpoint);

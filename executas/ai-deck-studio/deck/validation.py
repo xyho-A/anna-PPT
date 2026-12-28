@@ -1,8 +1,7 @@
 """Validation shared by the stateless slide tools."""
 import re
 
-CAPACITY = {"cover": (1, 1, 52), "points": (2, 4, 46),
-            "compare": (2, 2, 56), "closing": (1, 2, 46)}
+LAYOUTS = {"cover", "points", "compare", "closing"}
 
 
 def require(ok, message):
@@ -15,28 +14,27 @@ def identifier(value):
     return value
 
 
-def check_text(value, limit):
-    require(isinstance(value, str) and value.strip() and len(value) <= limit
-            and not re.search(r"[\x00-\x1f]", value), f"文字为空或超过 {limit} 字，请精简或拆页")
+def check_text(value):
+    require(isinstance(value, str) and value.strip()
+            and not re.search(r"[\x00-\x1f]", value), "文字为空或包含无效控制字符")
 
 
 def check_slide(slide):
     require(isinstance(slide, dict) and set(slide) == {"slideId", "layout", "title", "blocks"},
             "页面字段有误")
     identifier(slide["slideId"])
-    check_text(slide["title"], 26)
-    require(slide["layout"] in CAPACITY, "未知布局")
-    low, high, limit = CAPACITY[slide["layout"]]
+    check_text(slide["title"])
+    require(slide["layout"] in LAYOUTS, "未知布局")
     blocks = slide["blocks"]
-    require(isinstance(blocks, list) and low <= len(blocks) <= high, "内容数量与布局不匹配")
+    require(isinstance(blocks, list) and blocks, "页面缺少正文")
     for block in blocks:
-        check_text(block, limit)
+        check_text(block)
 
 
 def check_deck(deck):
     identifier(deck["deckId"])
     require(type(deck["revision"]) is int and deck["revision"] >= 0, "版本无效")
-    require(isinstance(deck["slides"], list) and len(deck["slides"]) <= 20, "最多支持 20 页")
+    require(isinstance(deck["slides"], list) and len(deck["slides"]) <= 20, "最多支持 20 个主题")
     for slide in deck["slides"]:
         check_slide(slide)
     ids = [s["slideId"] for s in deck["slides"]]

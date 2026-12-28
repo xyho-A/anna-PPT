@@ -38,7 +38,10 @@ test('only the latest edited plan can write and retains its original', async()=>
   assert.equal(writes.length,2);
   assert.equal(writes[1].afterId,writes[0].slideId);
   assert.equal(writes[1].slide.title,'周六出行');
-  assert.deepEqual(writes[1].slide.blocks,['外滩出发','公园集合']);
+  assert.equal(writes[1].slide.layout,'compare');
+  assert.equal(writes[1].slide.blocks.length,2);
+  assert.equal(saved.at(-1).plan.draft[1].goal,'外滩出发；公园集合');
+  assert.ok(!writes[1].slide.blocks.includes('外滩出发；公园集合'));
   assert.equal(saved.at(-1).plan.original[0].title,'城市骑行计划');
   assert.equal(saved.at(-1).plan.edits.length,5);
   assert.equal(saved.at(-1).plan.draft.length,2);
@@ -82,4 +85,40 @@ test('a changed operation is validated against original slide IDs',()=>{
   conflict = revise(conflict,field(1,'goal','增加说明'));
   conflict = revise(conflict,field(1,'title','说明'));
   assert.match(validateDraft(deck,conflict).error,/待删除/);
+});
+
+test('a long brief reaches execution intact, with model wording and automatic layout',async()=>{
+  const {app,writes} = await setup();
+  const requests = [];
+  const brief = '请结合队员的经验讨论三条路线的适用人群与安全注意事项。'.repeat(20);
+  app.host.demo = false;
+  app.host.stream = req=>{
+    requests.push(req);
+    const response = requests.length === 1
+      ? {steps:[{topic:'路线安排',brief:'为团队选择路线'}]}
+      : {step:1,title:'按经验选择合适路线',layout:'compare',blocks:['休闲线','进阶线','挑战线'],method:'delete_slide'};
+    return [{event:'complete',content:{text:JSON.stringify(response)}}];
+  };
+  await app.submit('做一页骑行介绍',false);
+  app.edit(field(0,'goal',brief));
+  assert.equal(app.state.steps[0].layout,'auto');
+  assert.equal(requests.length,1);
+  await app.execute();
+  assert.equal(requests.length,2);
+  assert.equal(JSON.parse(requests[1].messages[0].content.text).plan[0].brief,brief);
+  assert.equal(writes[0].approved.method,'add_slide');
+  assert.equal(writes[0].slide.title,'按经验选择合适路线');
+  assert.equal(writes[0].slide.layout,'compare');
+  assert.equal(app.state.plan.draft[0].title,'路线安排');
+  assert.ok(!writes[0].slide.blocks.includes(brief));
+});
+
+test('manual layout choice wins over generated layout',async()=>{
+  const {app,writes} = await setup();
+  await app.submit('制作 1 页城市骑行计划',false);
+  app.edit(field(0,'layout','points'));
+  app.ai.execute = ()=>[{step:1,layout:'compare',blocks:['中文内容'.repeat(60)]}];
+  await app.execute();
+  assert.equal(writes[0].slide.layout,'points');
+  assert.equal(writes[0].slide.blocks[0].length,240);
 });

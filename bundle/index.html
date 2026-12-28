@@ -60,6 +60,7 @@
         <details id="turns" hidden><summary>会话记录</summary><div id="records"></div></details>
         <div id="message" hidden></div>
         <div id="progress" role="status"></div>
+        <p id="brief-help" hidden>写下每页的创作思路。确认后，AI 会提炼标题、撰写正文并选择版式。</p>
         <div id="edit-tools" hidden>
           <button id="append">＋ 添加步骤</button><button id="restore">恢复原稿</button>
         </div>
@@ -94,7 +95,7 @@
     <div class="dialog-head"><h3 id="editor-title">编辑页</h3><button id="close-editor" aria-label="关闭编辑器">×</button></div>
     <p id="edit-description"></p>
     <div id="page-fields">
-      <label>标题<input id="page-title" maxlength="26" placeholder="输入页面标题"></label>
+      <label>标题<input id="page-title" placeholder="输入页面标题"></label>
       <label>版式<select id="page-layout"></select></label>
       <label>正文 · 每行一条<textarea id="page-body" rows="5"></textarea></label>
       <p id="capacity"></p>
