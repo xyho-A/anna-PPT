@@ -3,6 +3,9 @@ import {repository} from '../data/repository.js';
 import {planMessage, revise, validateDraft} from './plan.js';
 import {session} from './session.js';
 import {Tasks, untilStopped} from './queue.js';
+import {IncompletePage} from './events.js';
+
+const MAX_CONTINUATIONS = 2;
 
 export const running = phase => ['planning','approved','writing'].includes(phase);
 export const idle = phase => ['ready','complete','failed','interrupted','stopped'].includes(phase);
@@ -36,6 +39,13 @@ export class Studio {
     const saved = await this.repo.get(id);
     await this.repo.save(saved,true);
     this.restore(saved);
+  }
+  async deleteSession(id) {
+    if (!idle(this.state.phase) || this.tasks.pending.length) throw Error('请先结束当前任务并清空队列。');
+    const active = this.state.deck.deckId===id;
+    const saved = await this.repo.deleteSession(id);
+    if (active) this.restore(saved);
+    try { globalThis.sessionStorage?.removeItem('deck-studio:pending:'+id); } catch {}
   }
   async create() {
     const deck = await this.host.invoke('create_deck',{deckId:crypto.randomUUID()});
@@ -157,21 +167,70 @@ export class Studio {
       throw error;
     }
   }
+  canContinue() {
+    const {phase,failedAt,steps,done,plan} = this.state;
+    return !!plan && done<steps.length && (phase==='interrupted' ||
+      (phase==='failed' && failedAt==='writing'));
+  }
+  async continueWriting() {
+    if (!this.canContinue()) return;
+    const {messages,done,deck} = this.state;
+    this.beforeRun = done ? messages.slice(0,-1) : messages;
+    this.tasks.start();
+    this.set({phase:'approved',base:deck.revision-done,error:null,batch:false});
+    await this.execute();
+  }
+  // The consumer commits each page before asking for another row. Only a
+  // finished response with newly saved work can trigger another request.
+  async *content(input,steps,signal) {
+    for (let round=0; !signal.aborted; round++) {
+      const {deck,done:offset} = this.state;
+      if (round) {
+        this.set({continuing:true,batch:false});
+        if (signal.aborted) return;
+      }
+      const positions = new Map(deck.slides.map((s,i)=>[s.slideId,i+1]));
+      const remaining = steps.slice(offset).map(op=>{
+        if (!offset) return op;
+        const id = op.method==='add_slide' ? op.afterId : op.slideId;
+        const page = positions.get(id) ?? 0;
+        if (op.method==='add_slide') positions.set(op.slideId,page);
+        return {...op,page};
+      });
+      const source = this.ai.execute(input,deck,remaining,()=>{
+        if (!signal.aborted) this.set({batch:true});
+      },signal,offset);
+      try {
+        for await (const row of untilStopped(source,signal)) {
+          if (signal.aborted) return;
+          const index = this.state.done;
+          if (row.step!==index-offset+1 || !steps[index]) throw Error('步骤顺序异常，已暂停写入');
+          yield row;
+          if (signal.aborted) return;
+        }
+      } catch (error) {
+        if (!(error instanceof IncompletePage) || this.state.done===offset || this.state.done===steps.length)
+          throw error;
+      }
+      if (signal.aborted || this.state.done===steps.length) return;
+      if (this.state.done===offset) throw Error('本次未生成新页面，已暂停续写。');
+      if (round>=MAX_CONTINUATIONS) throw Error('已自动续写两次，仍有未完成的步骤。已保存的页面会保留。');
+    }
+  }
   async execute(confirmed = this.state.plan) {
     const {phase,deck,steps,input,base} = this.state;
     if (!['review','approved'].includes(phase)) return;
     if (confirmed !== this.state.plan || !steps.length || this.state.error) return;
-    if (deck.revision !== base) throw Error('文稿已变化，请重新规划');
+    const offset = this.state.done;
+    if (deck.revision !== base+offset) throw Error('文稿已变化，请重新规划');
     const signal = this.tasks.controller.signal;
-    this.set({phase:'writing'});
+    this.set({phase:'writing',continuing:false});
     const runId = crypto.randomUUID();
-    const written = [];
-    let count = 0;
+    const written = steps.slice(0,offset);
+    let count = offset;
     try {
-      const source = this.ai.execute(input,deck,steps,()=>{ if (!signal.aborted) this.set({batch:true}); },signal);
-      for await (const row of untilStopped(source,signal)) {
+      for await (const row of this.content(input,steps,signal)) {
         if (signal.aborted) return;
-        if (row.step !== count+1 || !steps[count]) throw Error('步骤顺序异常，已暂停写入');
         const {op,blocks} = resolveContent(steps[count],row);
         const args = argumentsFor(this.state.deck,op,blocks,runId+':'+count);
         const next = await this.host.invoke(op.method,args);
@@ -201,8 +260,7 @@ export class Studio {
       }
     } catch (error) { if (!signal.aborted) throw error; }
     if (signal.aborted) return;
-    if (count !== steps.length) throw Error('生成提前结束，请重新提交剩余要求');
-    this.set({phase:'complete'});
+    this.set({phase:'complete',continuing:false});
     await this.next();
   }
 }

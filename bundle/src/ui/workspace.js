@@ -14,7 +14,7 @@ export async function workspace(host) {
   const studio = new Studio(host, render);
   const downloads = new Map();
   function updateBackup(deck) {
-    $('#backup').hidden = !host.development || !deck.slides.length || downloads.get(deck.deckId) === deck.revision;
+    $('#backup').hidden = !host.temporary || !deck.slides.length || downloads.get(deck.deckId) === deck.revision;
   }
   let selected = 0, lastDeck, exporting = false;
   const changeTab = view => {
@@ -133,7 +133,7 @@ export async function workspace(host) {
       queuing || phase === 'stopping' ? '任务进行中，关闭会中断' :
       !deck.slides.length ? '' :
       host.offline ? '已保存到此浏览器' :
-      host.development ? '已临时保存到调试器' : '已保存到历史';
+      host.temporary ? '调试环境 · 建议导出备份' : '已保存到 Anna';
     if (review) {
       $('#restore').hidden = !state.plan.planRevision;
       $('#append').disabled = state.plan.draft.length >= 20;
@@ -141,6 +141,8 @@ export async function workspace(host) {
       $('#confirm').onclick = () => perform(() => studio.execute(state.plan));
     }
     $('#retry').hidden = phase !== 'unsaved';
+    $('#continue-writing').hidden = !studio.canContinue();
+    $('#continue-writing').textContent = done ? '继续生成剩余 '+(steps.length-done)+' 步' : '沿用大纲重新生成';
     $('#export').disabled = exporting || !deck.slides.length;
     showError(state.error);
     if (!typing) renderPlan($('#plan'), state, edit);
@@ -210,6 +212,10 @@ export async function workspace(host) {
   };
   $('#cancel').onclick = () => { input.value = studio.state.input; studio.cancel(); input.focus(); };
   $('#retry').onclick = () => studio.retry?.();
+  $('#continue-writing').onclick = () => {
+    if (input.value===studio.state.input) input.value = '';
+    perform(()=>studio.continueWriting());
+  };
   $('#new').onclick = async () => {
     studio.set({phase:'loading'});
     input.value = '';

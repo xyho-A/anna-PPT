@@ -64,7 +64,7 @@ li.done small {color:#168066}
 li strong {display:block;margin:3px 0}
 li p,#save-status {font-size:12px}
 #notice {padding:9px;background:#fff1ec;color:#a43b1b;border-radius:8px;max-height:110px;overflow:auto}
-#review,#retry {margin-top:10px}
+#review,#retry,#continue-writing {margin-top:10px}
 #confirm {flex:1}
 form {padding:10px;margin-top:14px;border:1px solid #d1d8e9;border-radius:14px;box-shadow:0 3px 14px #23366509}
 form:focus-within {border-color:#8494ef;box-shadow:0 0 0 3px #eef1ff}
@@ -132,6 +132,7 @@ select {font-size:13px;padding:7px 4px;border:none;background:#f4f6fa}
 @media(max-height:420px){#edit-tools {position:static} #review {margin:2px 0} #review button {padding:4px 12px} #notice {max-height:36px}}
 
 /* Files, manual slide editing and task controls */
+#storage-info {display:block;color:var(--muted);margin:6px 0}
 #page-tools,.dialog-head,.file-row,#queue>div {display:flex;align-items:center;gap:6px}
 #page-tools button {padding:6px 10px;font-size:13px}
 #edit-page {color:var(--blue)}
@@ -147,6 +148,15 @@ dialog p {font-size:13px}
 dialog [role=alert] {color:#ac3129}
 #files {max-height:54dvh;overflow:auto}
 .file-row {border-top:1px solid var(--border);padding:8px 0}
+#delete-session {padding:14px 0;line-height:1.7;overflow-wrap:anywhere}
+#delete-question {font-size:16px;font-weight:600;margin-bottom:8px}
+#library .remove-session {color:#b8332a}
+#library #confirm-delete-session {background:#b8332a;border-color:#b8332a;color:white}
+[data-theme=dark] #library .remove-session {color:#ffada6}
+@media (max-width:440px) {
+  #library .file-row .slide {display:none}
+  #library .file-row button {padding:7px}
+}
 .file-row button:first-child {flex:1;min-width:0;justify-content:flex-start;text-align:left;padding:8px;border-color:transparent;gap:12px}
 .file-row .slide {width:98px;flex:none;border:1px solid var(--border)}
 .file-row button>span {min-width:0;display:grid;gap:3px}

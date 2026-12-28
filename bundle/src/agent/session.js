@@ -12,14 +12,14 @@ export function session(host) {
       if (!deck.slides.length && Array.isArray(plan)) return plan;
       return plan?.steps ?? (!deck.slides.length ? plan?.slides : undefined);
     },
-    execute(input, deck, steps, onBatch, signal) {
+    execute(input, deck, steps, onBatch, signal, offset=0) {
       if (steps.every(s => s.method === 'delete_slide')) {
         return steps.map((_, i) => ({step:i+1,blocks:[]}));
       }
       const plan = steps.map(({method,page,title,goal},i)=>({
         step:i+1,method,page,brief:goal.startsWith(title) ? goal : title+'\n'+goal
       }));
-      return lines(host.offline ? sampleStream(steps) : tokens(host.stream(request('execute', input, deck, plan)), onBatch, signal));
+      return lines(host.offline ? sampleStream(steps) : tokens(host.stream(request('execute', input, deck, plan, offset)), onBatch, signal),offset);
     }
   };
 }

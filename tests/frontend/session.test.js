@@ -160,6 +160,32 @@ test('stopping a waiting stream returns immediately without another request',asy
   waiting.resolve({done:true});
 });
 
+test('automatic continuation is bounded and stops immediately when cancelled',async()=>{
+  for (const action of ['limit','stop','empty']) {
+    const {app} = await setup();
+    let requests = 0, stopping;
+    app.ai.plan = async()=>[step,step,step,step];
+    app.ai.execute = ()=>{
+      requests++;
+      return requests===2 && action==='empty' ? [] : [{step:1,blocks:['正文']}];
+    };
+    app.render = state=>{
+      if (action==='stop' && state.phase==='writing' && state.continuing) stopping=app.stop();
+    };
+    await app.submit('四页',false);
+    if (action==='stop') {
+      await app.execute();
+      await stopping;
+      assert.equal(app.state.phase,'stopped');
+      assert.equal(requests,1);
+    } else {
+      await assert.rejects(app.execute(),action==='limit' ? /自动续写两次/ : /未生成新页面/);
+      assert.equal(requests,action==='limit'?3:2);
+    }
+    assert.equal(app.state.done,action==='limit'?3:1);
+  }
+});
+
 test('a failed stream does not start queued work or discard the last page',async()=>{
   const {app} = await setup();
   app.ai.plan = async()=>[step,step];

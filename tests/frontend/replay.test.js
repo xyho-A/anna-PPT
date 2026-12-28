@@ -30,6 +30,86 @@ function fixture() {
 }
 const page = title=>({title,layout:'cover',blocks:['内容']});
 
+test('delete archived, active and last sessions including snapshots, then reload',async()=>{
+  const {app,host,memory} = fixture();
+  await app.init();
+  const ids = [];
+  for (const name of ['第一份','第二份','第三份']) {
+    if (ids.length) await app.create();
+    await app.manual('add',0,page(name),0);
+    ids.push(app.state.deck.deckId);
+  }
+  for (const i of [0,2,1]) {
+    await app.deleteSession(ids[i]);
+    await app.repo.cleanup();
+    assert.ok(![...memory.keys()].some(k=>k.includes(ids[i])));
+    const restored = new Studio(host,()=>{});
+    await restored.init();
+    assert.equal(restored.state.deck.deckId,app.state.deck.deckId);
+    assert.equal(restored.state.deck.slides[0]?.title,['第三份',undefined,'第二份'][i]);
+    assert.deepEqual((await restored.repo.snapshot(restored.state.deck.revision)).slides,restored.state.deck.slides);
+  }
+  assert.equal(memory.size,2);
+});
+
+test('failed deletion preserves the index, failed physical cleanup is retryable after reload',async()=>{
+  const {app,host,memory} = fixture();
+  await app.init();
+  const id = app.state.deck.deckId;
+  await app.create();
+  const original = structuredClone(memory);
+  const {set,delete:remove} = host.storage;
+  host.storage.set = async()=>{ throw Error('断网'); };
+  await assert.rejects(app.deleteSession(id),/断网/);
+  assert.deepEqual(memory,original);
+  host.storage.set = set;
+  await app.deleteSession(id);
+  host.storage.delete = async()=>{ throw Error('清理失败'); };
+  await app.repo.cleanup();
+  assert.equal(app.repo.pendingCleanup(),2);
+  host.storage.delete = remove;
+  const next = new Studio(host,()=>{});
+  await next.init();
+  await next.repo.cleanup();
+  assert.equal(next.repo.pendingCleanup(),0);
+  assert.equal(memory.size,2);
+});
+
+test('APS isolates app records, reloads snapshots and rejects stale window writes',async()=>{
+  const {app,host,memory} = fixture();
+  const tags = new Map();
+  host.storage = {
+    async get({scope,key}) {
+      assert.equal(scope,'app');
+      return memory.has(key) ? {exists:true,value:structuredClone(memory.get(key)),etag:tags.get(key)}
+        : {exists:false,value:null};
+    },
+    async set({scope,key,value,if_match}) {
+      assert.equal(scope,'app');
+      if (key==='deck-studio:current:v1' && if_match!==tags.get(key)) throw Error('HTTP 412');
+      const etag = crypto.randomUUID();
+      tags.set(key,etag);
+      memory.set(key,structuredClone(value));
+      return {etag};
+    },
+    async delete({scope,key}) {
+      assert.equal(scope,'app');
+      memory.delete(key);
+    }
+  };
+  await app.init();
+  const other = new Studio(host,()=>{});
+  await other.init();
+  await app.manual('add',0,page('新窗口保存'),0);
+  await assert.rejects(other.manual('add',0,page('过期修改'),0),/其他窗口/);
+  await other.init();
+  assert.equal(other.state.deck.slides[0].title,'新窗口保存');
+  assert.equal((await other.repo.snapshot(1)).slides[0].title,'新窗口保存');
+  host.storage.get = async()=>{throw Error('连接断开')};
+  await assert.rejects(other.init(),/连接断开/);
+  assert.equal(other.state.deck.slides[0].title,'新窗口保存');
+});
+
 test('restore appends a new version, preserving history across switching and refresh',async()=>{
   const {app,host} = fixture();
   await app.init();

@@ -2,7 +2,8 @@
   "schema": 4,
   "required_executas": [
     {
-      "tool_id": "tool-dev-ai-deck-studio"
+      "tool_id": "bundled:deck",
+      "version": "latest"
     }
   ],
   "tags": ["ai-deck-studio"],

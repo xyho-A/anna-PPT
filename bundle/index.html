@@ -75,6 +75,7 @@
       <button id="pause" hidden>先编辑规划</button>
       <div id="review" hidden><button id="cancel">取消</button><button class="primary" id="confirm">确认执行</button></div>
       <button id="retry" hidden>重试保存</button>
+      <button id="continue-writing" class="primary" hidden></button>
       <form>
         <textarea maxlength="8000" rows="4" aria-label="演示要求" placeholder="输入主题或粘贴材料…"></textarea>
         <div class="controls">
@@ -119,8 +120,18 @@
   </dialog>
   <dialog id="library" aria-labelledby="library-title">
     <div class="dialog-head"><h3 id="library-title">会话与文件</h3><button id="close-library" aria-label="关闭历史">×</button></div>
+    <small id="storage-info"></small>
     <input type="search" id="search" placeholder="搜索文稿标题或首条指令" aria-label="搜索会话">
     <p id="library-error" role="alert"></p>
+    <button id="retry-cleanup" hidden>重试清理存储</button>
+    <section id="delete-session" hidden>
+      <p id="delete-question"></p>
+      <p>文稿、会话记录和所有版本将永久删除。已导出的文件不受影响。</p>
+      <div class="dialog-actions">
+        <button id="keep-session">取消</button>
+        <button id="confirm-delete-session">确认删除</button>
+      </div>
+    </section>
     <div id="files"></div>
   </dialog>
   <dialog id="editor" aria-labelledby="editor-title">

@@ -85,17 +85,43 @@ Light/Dark 和 Desktop/Mobile 是 Anna 调试器控件。工作区跟随宿主�
 
 **调试器默认使用内存存储。** 本地实测切换 Mobile 时能保留文稿，但刷新整个调试器、关闭重开后文稿丢失。请提前导出 PPTX。平台运行时，历史和版本依赖 Anna Storage 的可用性与保留策略，导出只生成本地副本。关闭窗口可能中断任务，未确认的规划和未保存的编辑不会恢复。
 
-## 真实 AI 测试（仅由用户手动执行，会消耗额度）
+## 使用 Anna 云端存储
+
+登录 staging 后，在项目目录运行下列命令。只验证存储时，手动添加页面即可，无需提交生成指令。
+
+~~~powershell
+anna-app.cmd dev --storage aps --llm-account https://staging.anna.partners
+~~~
+
+当前 CLI 要求 APS 和真实桥接一起启用，不能同时指定 `--no-llm` 或 `--mock-llm`。单独运行 `anna-app.cmd dev` 仍默认用临时内存。切换存储模式不会自动搬运旧数据，退出临时环境前请先导出重要文稿。
+
+应用通过 [Anna APS](https://forum.anna.partners/t/getting-started-with-anna-aps-save-files-find-them-again-and-know-when-to-use-upload/437) 的 `app` 私有空间保存当前稿、会话、历史索引和每份文稿最近 30 个版本。旧版键仍可读取。Python 工具不在服务器目录写文稿。重新打开时先读取当前稿，获取失败不会用空稿替换。历史面板显示的容量为整个 Anna 账号用量。PPTX 按需导出，应用不会另存一份二进制文件。
+
+第一次创建索引不传版本条件。之后通过 ETag 校验已有索引，发现其他窗口已写入则提示刷新，不自动合并。建议一次只打开一个编辑窗口，特别是首次初始化。未确认规划和未保存的修改不会随文稿恢复。独立预览仅使用当前浏览器的 localStorage。
+
+已用隔离的临时键在 staging APS 手动写入测试文稿，验证了全新浏览器环境读取、重启本地调试服务后恢复、版本读取和历史切换。未验证跨账号访问、存储容量上限或已发布应用的生命周期。
+
+### 删除会话与释放空间
+
+打开「历史」，找到目标文稿，点击「删除」并核对标题和页数。确认后永久移除文稿、会话记录及其保留的版本快照，已下载的 PPTX 不受影响。删除当前文稿会切换到其余文稿中最近更新的一份。删除最后一份会创建空白会话。
+
+应用先更新索引，成功后清理相关存储记录。遇到断网等问题时，重新进入「历史」并点击「重试清理存储」。账号总用量还包含其他 App 的数据。如果空间已完全耗尽，连索引更新也可能被拒绝，此时需要先腾出少量空间。
+
+## 真实 AI 测试（会消耗额度）
 
 先确认 CLI 已登录目标 staging 账号，并已停止占用同一端口的离线调试服务。以下命令启动带模型桥接的本地调试器，不会发布应用。
 
 ```powershell
-anna-app.cmd dev
+anna-app.cmd dev --storage aps --llm-account https://staging.anna.partners
 ```
 
 在「Anna AI」模式下手动提交，例如「面向社区居民制作 3 页绿色出行倡议，包含封面、两条具体行动和结论」。先核对大纲再确认，随后尝试「只把第 2 页改为步行和骑行对比」。检查其他页面是否保留，并下载文件用 PowerPoint 或 WPS 核对中文、换行及可编辑性。
 
-正常生成请求一次规划和一次正文，纯删除跳过正文。取消尚未执行的计划仍会消耗规划额度。失败不自动重试，保存失败只重试保存。建议记录测试前后额度。开发助手不得自主调用任何 LLM API，详见 [AGENTS.md](AGENTS.md)。
+正常生成请求一次规划和一次正文，纯删除跳过正文。取消尚未执行的计划仍会消耗规划额度。保存失败只重试保存。开发测试默认使用手写样本，只有用户明确授权时才进行小规模真实测试。
+
+正文按完整页面对象解析，支持多行 JSON、连续对象和页面数组。如果模型正常结束但未完成计划，或最后一页被截断，且本次已有新页面保存，应用会自动请求剩余步骤。每轮执行最多追加两次正文请求，不重新规划或重写已保存页面。续写会使用模型额度，可随时停止。
+
+没有新进展、网络报错、步骤异常或达到续写上限时会暂停。此时可点击「沿用大纲重新生成」或「继续生成剩余 N 步」。至少保存一页后也可在重开文稿时手动继续中断的任务。第一页保存前，大纲只在当前窗口中保留。
 
 ## 自动化测试
 
@@ -123,6 +149,35 @@ Node 测试也可以用 `npm.cmd test` 运行。覆盖会话恢复、手改冲�
 
 使用 Anna 的 `anna.llm.stream`，由应用控制规划和执行。规划阶段不给模型写权限。执行阶段按行接收标题、版式和正文，操作类型与目标页由批准的规划确定。Python 校验后逐页保存，再更新预览。仅收到最终结果时显示批量完成。流中断可导出已保存页面，刷新不会自动续跑。四种布局分别为封面、要点、对比和结论。新稿首步可随正文返回商务蓝、自然绿、深色科技或暖色杂志风格，缺省按标题关键词匹配，未匹配使用商务蓝。后续页面沿用首稿风格，旧稿保持商务蓝。导出采用原生文本和形状。
 
+## 上传到 Anna staging
+
+应用名称和 slug 均为 `ai-deck-studio`。在项目根目录用 PowerShell 执行。首次使用可运行 `anna-app.cmd login --host https://staging.anna.partners`。发布需要目标账号有开发者权限。
+
+1. 准备 Linux x86_64 工具包。当前工作区已构建 `executas/ai-deck-studio/dist/deck-0.1.0-linux-x86_64.tar.gz`。产物由 Git 忽略，重新克隆或修改 Python 工具后，需要在安装了 uv 的 Linux x86_64 环境中运行 `uv run --no-project --with pyinstaller==6.22.3 python scripts/build_executa.py`。脚本会验证 describe 和创建空白文稿。尽量在与目标 Agent 兼容的 Linux 环境构建。
+2. 运行校验与预检。CLI 通过 `app.json` 中的 `deck` 找到 Executa，并为前端生成 `bundle/anna-tool-ids.js`。修改绑定后请重启调试器。
+
+~~~powershell
+anna-app.cmd validate --strict
+anna-app.cmd apps publish --dry-run --account https://staging.anna.partners
+~~~
+
+3. 核对目标账号、slug 和版本。首次上传使用下列命令。它会上传并创建不可修改的版本。再次发布需要新版本号，已变化的 Executa 也需要更新版本并重新打包。
+
+~~~powershell
+anna-app.cmd apps publish --account https://staging.anna.partners
+~~~
+
+4. 在 [Anna 开发者中心](https://staging.anna.partners/developers) 找到应用并安装该版本，实际检查生成、历史、版本、导出和删除。确认运行正常后提交审核并查询状态。
+
+~~~powershell
+anna-app.cmd apps submit-review ai-deck-studio --account https://staging.anna.partners
+anna-app.cmd apps status ai-deck-studio --account https://staging.anna.partners
+~~~
+
+5. 审核通过后按平台状态进行公开发布。若需要手动上线，运行 `anna-app.cmd apps release 0.1.0 --slug ai-deck-studio --account https://staging.anna.partners`，版本号以已审核的实际版本为准。参见 [Build on Anna 101](https://forum.anna.partners/t/build-on-anna-101/228) 第 5、6 章。
+
 ## 验证范围
 
-已通过静态校验、Python 和 Node 离线测试，并在 Chrome 独立预览及 Anna 本地调试器（禁用模型）验证示例生成与下载。未调用真实模型，未在 staging 上实测或发布，也未用桌面 Office 验证字体效果。第三阶段在 Chrome 独立预览中验证历史、手动编辑、任务追加、停止、刷新恢复和导出，并在禁用模型的 Anna 本地调试器中验证了停止、继续队列、页面编辑及历史切换。新规划协议通过模拟流验证，续页在 Chrome 离线预览及 PPTX 文件结构中验证。第四阶段已在独立预览验证自动回放、单独导出、恢复和刷新，并在关闭模型桥接的 Anna 本地调试器验证快照读写及恢复。
+已通过严格校验、Python 和 Node 离线测试。Chrome 独立预览和 Anna 本地调试器覆盖了编辑、停止、队列、历史、快照、恢复与导出。续页在 Chrome 预览及 PPTX 文件结构中验证。
+
+经授权，使用 Anna staging 模型桥接验证了自动续写。十页南京介绍的大纲和前七页来自手写样本，一次真实模型请求自动补齐最后三页。测试使用独立的临时内存存储。尚未对完整十页流程进行全真实模型测试，未发布应用，也未用桌面 Office 验证字体效果。

@@ -1,0 +1,26 @@
+{
+  "slug": "ai-deck-studio-tools",
+  "name": "AI Deck Studio Tools",
+  "version": "0.1.0",
+  "executa_type": "tool",
+  "description": "创建和编辑演示文稿，校验、回放与恢复文稿快照。",
+  "tool_id": "tool-dev-ai-deck-studio",
+  "type": "python",
+  "distribution": {
+    "active": "binary",
+    "profiles": {
+      "local": {"type": "local", "supports_protocol": true},
+      "binary": {
+        "type": "binary",
+        "supports_protocol": true,
+        "binary_artifacts": {
+          "linux-x86_64": {
+            "path": "dist/deck-{version}-linux-x86_64.tar.gz",
+            "entrypoint": "deck-tools",
+            "format": "tar.gz"
+          }
+        }
+      }
+    }
+  }
+}
