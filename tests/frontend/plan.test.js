@@ -8,8 +8,9 @@ async function setup() {
   const saved = [], writes = [];
   const host = {
     demo:true,stream:()=>assert.fail('unexpected model request'),
-    storage:{get:async()=>null,set:async({value})=>saved.push(value)},
+    storage:{get:async()=>null,set:async({value})=>value.deck && saved.push(value)},
     invoke:async(method,args)=>{
+      if (method === 'create_snapshot') return {...args.deck,digest:'mock'};
       if (method === 'create_deck') return {deckId:'test',revision:0,slides:[]};
       writes.push(args);
       return {...args.deck,revision:args.expectedRevision+1,slides:[...args.deck.slides,args.slide]};

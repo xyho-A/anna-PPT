@@ -1,5 +1,19 @@
 import {paginate} from '../deck/layout.js';
 
+export const VERSION_LIMIT = 30;
+
+function sourceOf(record) {
+  if (record.restoredFrom != null) return '恢复自 V'+record.restoredFrom;
+  if (record.plan && record.done) {
+    const op = record.steps[record.done-1];
+    const label = {add_slide:'新增',update_slide:'修改',delete_slide:'删除'}[op.method];
+    return 'AI '+label+' · '+record.done+'/'+record.steps.length+' · '+op.title.slice(0,50);
+  }
+  const last = record.messages?.at(-1)?.result;
+  if (last?.startsWith('手动')) return last.slice(0,80);
+  return record.deck.revision === 0 ? '新建文稿' : '已有文稿';
+}
+
 const primary = 'deck-studio:current:v1';
 
 export function summary(record) {
@@ -15,7 +29,7 @@ export function repository(host) {
     if (host.offline) return JSON.parse(localStorage.getItem(key));
     try {
       const r = await host.storage.get({key});
-      return r?.deck ? r : r?.value ?? null;
+      return r?.deck || r?.deckId ? r : r?.value ?? null;
     } catch (error) {
       if (Number(error.code) === -32022) return null;
       throw error;
@@ -25,6 +39,16 @@ export function repository(host) {
     if (host.offline) localStorage.setItem(key,JSON.stringify(value));
     else await host.storage.set({key,value});
   }
+  function snapshotKey(root,id,revision) {
+    return root+':v:'+id+':'+revision;
+  }
+  async function removeSnapshot(root,id,revision) {
+    const name = snapshotKey(root,id,revision);
+    try {
+      if (host.offline) localStorage.removeItem(name);
+      else await host.storage.delete({key:name});
+    } catch (error) { console.warn('未清理过期快照',error.message); }
+  }
   // Keep the active record and the archive index together. On a switch, copy
   // the outgoing document first so a failed switch never loses the current one.
   const current = new Map();
@@ -33,7 +57,21 @@ export function repository(host) {
       const root = key();
       const value = await read(root);
       current.set(root,value);
-      return value;
+      if (value && !value.versions?.length) await this.save(value,true);
+      return current.get(root);
+    },
+    versions() {
+      return (current.get(key())?.versions ?? []).map(entry=>({...entry}));
+    },
+    async snapshot(revision) {
+      const root = key();
+      const record = current.get(root);
+      const entry = record?.versions?.find(v=>v.revision === revision);
+      if (!entry) throw Error('未找到该版本，请重新打开版本记录');
+      const deckId = record.deck.deckId;
+      const snapshot = await read(snapshotKey(root,deckId,revision));
+      if (!snapshot) throw Error('该版本快照缺失，当前文稿未更改');
+      return host.invoke('read_snapshot',{snapshot,deckId,revision,digest:entry.digest});
     },
     list() {
       const record = current.get(key());
@@ -57,9 +95,29 @@ export function repository(host) {
         await write(root+':file:'+previous.deck.deckId,record);
         archive = [summary(record),...archive.filter(item=>item.id !== value.deck.deckId)];
       }
-      const next = {...value,archive,updatedAt:opening && value.updatedAt || Date.now()};
+      const {deck} = value;
+      const same = previous?.deck.deckId === deck.deckId;
+      let versions = [...(same ? previous.versions || [] : value.versions || [])];
+      const last = versions.at(-1);
+      if (last && deck.revision < last.revision) throw Error('拒绝覆盖较新的文稿');
+      if (last?.revision !== deck.revision) {
+        const snapshot = await host.invoke('create_snapshot',{deck,source:sourceOf(value)});
+        const {revision,createdAt,source,digest} = snapshot;
+        if (snapshot.deckId !== deck.deckId || revision !== deck.revision || !digest)
+          throw Error('快照返回的版本无效');
+        await write(snapshotKey(root,deck.deckId,revision),snapshot);
+        versions.push({revision,createdAt,source,digest,count:paginate(deck).slides.length,
+          focus:value.steps?.[value.done-1]?.slideId ?? value.focus ?? null});
+      }
+      if (value.stopped) versions[versions.length-1] = {...versions.at(-1),stopped:true};
+      const expired = versions.slice(0,-VERSION_LIMIT);
+      const next = {...value,archive,versions:versions.slice(-VERSION_LIMIT),
+        updatedAt:opening && value.updatedAt || Date.now()};
+      // Only publish an index after the snapshot is durable. A retry reuses the
+      // same storage key for any unpublished revision.
       await write(root,next);
       current.set(root,next);
+      for (const item of expired) await removeSnapshot(root,deck.deckId,item.revision);
     }
   };
 }

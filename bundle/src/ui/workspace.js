@@ -1,5 +1,6 @@
 import {Studio, idle, running} from '../agent/run.js';
 import {historyPanel, renderMessages} from './history.js';
+import {replayPanel} from './replay.js';
 import {pageEditor} from './editor.js';
 import {paginate} from '../deck/layout.js';
 import {renderSlide} from '../deck/render.js';
@@ -63,6 +64,7 @@ export async function workspace(host) {
     input.oninput();
     changeTab('canvas');
   });
+  replayPanel(studio,()=>{ changeTab('canvas'); select(0); });
   pageEditor(studio,()=>paginate(studio.state.deck).slides[selected]?.source ?? 0);
   $('#stop').onclick = () => perform(()=>studio.stop());
   $('#resume').onclick = () => perform(()=>studio.next());
@@ -89,7 +91,7 @@ export async function workspace(host) {
     const busy = !idle(phase);
     const pending = state.pending.length > 0;
     const queuing = running(phase) || (pending && !busy);
-    $('#demo').disabled = $('#new').disabled = $('#history').disabled = busy || pending;
+    $('#versions').disabled = $('#demo').disabled = $('#new').disabled = $('#history').disabled = busy || pending;
     $('#example').disabled = busy;
     $('#edit-page').disabled = $('#delete-page').disabled = busy || !deck.slides.length;
     $('#add-page').disabled = busy || deck.slides.length >= 20;
@@ -195,7 +197,7 @@ export async function workspace(host) {
     });
     $('#example').onclick = () => fill(examples[0]);
   }
-  configureMode();
+  input.disabled = mode.disabled = true;
   for (const tab of document.querySelectorAll('[data-tab]')) tab.onclick = () => changeTab(tab.dataset.tab);
   changeTab('canvas');
   $('#prev').onclick = () => select(selected-1);
@@ -227,4 +229,5 @@ export async function workspace(host) {
     finally { exporting = false; $('#export').disabled = !studio.state.deck.slides.length; }
   };
   await studio.init();
+  configureMode();
 }

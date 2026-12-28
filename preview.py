@@ -17,7 +17,7 @@ class Preview(SimpleHTTPRequestHandler):
         if self.path != "/tools" or self.headers.get_content_type() != "application/json":
             return self.send_error(404)
         size = int(self.headers.get("Content-Length", 0))
-        if not 0 < size <= 250000:
+        if not 0 < size <= 1000000:
             return self.send_error(413)
         try:
             request = json.loads(self.rfile.read(size))

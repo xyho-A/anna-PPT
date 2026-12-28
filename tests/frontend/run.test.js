@@ -18,13 +18,14 @@ const collect = async stream => {
 function setup() {
   const calls = [], saved = [];
   const host = {
-    storage:{get:async()=>null,set:async ({value})=>saved.push(value)},
+    storage:{get:async()=>null,set:async ({value})=>value.deck && saved.push(value)},
     stream(req) {
       calls.push(req);
       return calls.length === 1 ? [complete(JSON.stringify({steps:[step]}))] :
         [chunk(row.slice(0,5)),chunk(row.slice(5)),complete(row)];
     },
     async invoke(method, args) {
+      if (method === 'create_snapshot') return {...args.deck,digest:'mock'};
       if (method === 'create_deck') return {deckId:'test',revision:0,slides:[]};
       return {deckId:'test',revision:1,slides:[args.slide]};
     }

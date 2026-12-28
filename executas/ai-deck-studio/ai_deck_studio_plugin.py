@@ -2,19 +2,26 @@
 import json
 import sys
 
+from deck import snapshots
 from deck.tools import METHODS, apply, parameters
 
 MANIFEST = {
     "name": "tool-dev-ai-deck-studio",
     "version": "0.1.0",
     "tools": [{"name": name, "description": description, "parameters": parameters(name)}
-              for name, description in METHODS.items()],
+              for name, description in METHODS.items()] + [
+        {"name": name, "description": snapshots.DESCRIPTIONS[name],
+         "parameters": {"type": "object", "properties": {k: {"type": v} for k, v in fields.items()},
+                        "required": list(fields), "additionalProperties": False}}
+        for name, fields in snapshots.FIELDS.items()
+    ],
 }
 
 
 def invoke(method: str, args: dict) -> dict:
     try:
-        return {"success": True, "data": apply(method, args)}
+        handler = snapshots.invoke if method in snapshots.FIELDS else apply
+        return {"success": True, "data": handler(method, args)}
     except (KeyError, TypeError, ValueError) as error:
         return {"success": False, "error": str(error)}
 

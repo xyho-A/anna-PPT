@@ -15,8 +15,9 @@
       <path d="M7 17l11 6 11-6M7 22l11 6 11-6" stroke="white" fill="none" stroke-width="2" stroke-linejoin="round"/>
       <path d="M6 13l12-6 12 6-12 6z" fill="white"/>
     </svg>
-    <strong>Deck Studio</strong><span id="mode">连接中</span><button id="demo" hidden>离线试用</button>
+    <strong>Deck Studio</strong><span id="mode">连接中</span><button id="demo" hidden disabled>离线试用</button>
     <div id="name">未命名演示文稿</div>
+    <button id="versions" disabled>版本</button>
     <button id="history" disabled>历史</button>
     <button id="new" disabled>＋ 新会话</button>
     <button id="export" class="primary" disabled>
@@ -44,7 +45,7 @@
           </svg>
           <h1>从一个想法开始</h1>
           <p>描述主题或粘贴材料，先生成演示大纲</p>
-          <button id="example">试用示例 <span>↗</span></button>
+          <button id="example" disabled>试用示例 <span>↗</span></button>
         </div>
       </div>
       <footer><button id="prev" aria-label="上一页">‹</button><span id="counter">0 / 0</span><button id="next" aria-label="下一页">›</button></footer>
@@ -85,6 +86,35 @@
       <small id="hint"></small>
     </section>
   </main>
+  <dialog id="replay" aria-labelledby="replay-title">
+    <div class="dialog-head">
+      <h3 id="replay-title">版本回放</h3>
+      <small id="retention"></small>
+      <button id="close-replay" aria-label="关闭回放">×</button>
+    </div>
+    <div class="replay-body">
+      <div id="timeline" aria-label="版本列表"></div>
+      <div class="replay-content">
+        <div id="version-label" aria-live="polite"></div>
+        <div id="version-preview" class="slide"></div>
+        <div class="replay-pages"><button id="older-page" aria-label="预览上一页">‹</button>
+          <span id="version-page"></span><button id="newer-page" aria-label="预览下一页">›</button>
+        </div>
+        <input type="range" id="scrub" min="0" step="1" aria-label="选择回放版本">
+        <div class="replay-buttons">
+          <button id="older">上一版</button><button id="play">自动回放</button><button id="newer">下一版</button>
+          <button id="version-export">导出此版</button>
+          <button class="primary" id="recover">恢复此版</button>
+        </div>
+        <div id="recover-confirm" hidden>
+          <p id="recover-note"></p>
+          <button id="back-replay">取消</button>
+          <button class="primary" id="apply-version">确认恢复</button>
+        </div>
+        <p id="replay-error" role="alert"></p>
+      </div>
+    </div>
+  </dialog>
   <dialog id="library" aria-labelledby="library-title">
     <div class="dialog-head"><h3 id="library-title">会话与文件</h3><button id="close-library" aria-label="关闭历史">×</button></div>
     <input type="search" id="search" placeholder="搜索文稿标题或首条指令" aria-label="搜索会话">

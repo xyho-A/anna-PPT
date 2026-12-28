@@ -2,5 +2,5 @@
   "name": "ai-deck-studio",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test tests/frontend/run.test.js tests/frontend/plan.test.js tests/frontend/session.test.js tests/frontend/export.test.js" }
+  "scripts": { "test": "node --test tests/frontend/run.test.js tests/frontend/plan.test.js tests/frontend/session.test.js tests/frontend/replay.test.js tests/frontend/export.test.js" }
 }

@@ -125,9 +125,31 @@ export class Studio {
       const next = await this.host.invoke(op.method,argumentsFor(deck,op,values.blocks,crypto.randomUUID()));
       if (next.revision !== revision+1 || next.deckId !== deck.deckId) throw Error('文稿版本不符');
       const result = '手动'+({add:'新增',update:'修改',delete:'删除'})[action]+'「'+op.title+'」';
-      const record = {deck:next,steps:[],done:0,input:'',plan:null,messages:[...messages,{result}]};
+      const record = {deck:next,focus:op.slideId,steps:[],done:0,input:'',plan:null,messages:[...messages,{result}]};
       await this.repo.save(record);
       this.set({...record,phase:'ready',active:op.slideId});
+    } catch (error) {
+      this.set({phase});
+      throw error;
+    }
+  }
+  async restoreVersion(revision,expected) {
+    const {deck,phase,messages} = this.state;
+    if (!idle(phase) || this.tasks.pending.length || deck !== expected || revision >= deck.revision)
+      throw Error('文稿已变化或仍有任务，请重新选择历史版本');
+    this.tasks.invalidate();
+    this.set({phase:'saving',error:null});
+    try {
+      const snapshot = await this.repo.snapshot(revision);
+      const next = await this.host.invoke('restore_snapshot',{
+        deck,snapshot,revision,expectedRevision:deck.revision,digest:snapshot.digest,opId:crypto.randomUUID()
+      });
+      if (next.deckId !== deck.deckId || next.revision !== deck.revision+1) throw Error('恢复版本不符');
+      const result = '已将 V'+revision+' 恢复为 V'+next.revision;
+      const record = {deck:next,steps:[],done:0,input:'',plan:null,restoredFrom:revision,
+        messages:[...messages,{result}]};
+      await this.repo.save(record);
+      this.set({...record,phase:'ready',active:next.slides[0]?.slideId ?? null});
     } catch (error) {
       this.set({phase});
       throw error;

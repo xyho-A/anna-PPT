@@ -17,6 +17,7 @@ async function setup() {
     storage:{get:async({key})=>({value:memory.get(key)}),
       set:async({key,value})=>memory.set(key,structuredClone(value))},
     async invoke(method,{deck,deckId,slide,slideId}) {
+      if (method === 'create_snapshot') return {...deck,digest:'mock'};
       if (method === 'create_deck') return {deckId,slides:[],revision:0};
       const slides = deck.slides.filter(s=>s.slideId !== slideId);
       if (slide) slides.push(slide);
