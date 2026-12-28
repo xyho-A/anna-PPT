@@ -1,13 +1,78 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <title>ai-deck-studio</title>
-    <script src="./app.js" type="module"></script>
-  </head>
-  <body>
-    <h1>ai-deck-studio</h1>
-    <button id="primary-btn">Run</button>
-    <pre id="status">…</pre>
-  </body>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AI Deck Studio</title>
+  <link rel="stylesheet" href="./src/ui/workspace.css">
+  <script defer src="./vendor/pptxgen.bundle.js"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header>
+    <svg class="brand" width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+      <rect width="36" height="36" rx="10" fill="#465bea"/>
+      <path d="M7 17l11 6 11-6M7 22l11 6 11-6" stroke="white" fill="none" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M6 13l12-6 12 6-12 6z" fill="white"/>
+    </svg>
+    <strong>Deck Studio</strong><span id="mode">连接中</span><button id="demo" hidden>离线试用</button>
+    <div id="name">未命名演示文稿</div>
+    <button id="new" disabled>＋ 新会话</button>
+    <button id="export" class="primary" disabled>
+      <svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出 PPTX</button>
+  </header>
+  <nav><button data-tab="canvas">预览</button><button data-tab="assistant">指令与规划</button></nav>
+  <main data-view="canvas">
+    <aside><h2>幻灯片 <small id="total">0</small></h2><div id="rail"></div></aside>
+    <section id="canvas">
+      <div class="bar"><span id="position">空白画布</span><span>16 : 9</span></div>
+      <div id="stage">
+        <div id="slide" class="slide"></div>
+        <div id="empty">
+          <svg width="144" height="106" viewBox="0 0 144 106" aria-hidden="true">
+            <g transform="rotate(-11 65 52)"><rect x="18" y="16" width="94" height="66" rx="7" fill="#d3deff"/><rect x="25" y="23" width="77" height="4" rx="2" fill="#afbcf8"/></g>
+            <rect x="29" y="22" width="98" height="69" rx="7" fill="#eef2ff" stroke="#adbefd"/>
+            <rect x="35" y="28" width="86" height="57" rx="4" fill="white"/>
+            <path stroke="#abb8fb" stroke-width="4" stroke-linecap="round" d="M45 44h28m-28 9h17m-17 9h20"/>
+            <path fill="#526afb" d="M78 57h8v15h-8zm12-10h8v25h-8zm12-9h8v34h-8z"/>
+            <path fill="#526afb" d="M118 2q1 13 14 14-13 1-14 14-1-13-14-14 13-1 14-14M15 65q0 9 9 9-9 0-9 9 0-9-9-9 9 0 9-9"/>
+          </svg>
+          <h1>从一个想法开始</h1>
+          <p>描述主题或粘贴材料，先生成演示大纲</p>
+          <button id="example">试用示例 <span>↗</span></button>
+        </div>
+      </div>
+      <footer><button id="prev" aria-label="上一页">‹</button><span id="counter">0 / 0</span><button id="next" aria-label="下一页">›</button></footer>
+    </section>
+    <section id="assistant">
+      <h2><svg width="20" height="20" viewBox="0 0 24 24"><path d="M10 4Q11 13 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 4M19 1v7m-3.5-3.5h7"/></svg>演示助手</h2>
+      <div id="feed">
+        <div id="intro">
+          <h3>你想做什么演示？</h3>
+          <p>告诉我主题、受众和页数。确认大纲后，我会逐页制作幻灯片。</p>
+          <div id="samples"></div>
+        </div>
+        <div id="message" hidden></div>
+        <div id="progress" role="status"></div>
+        <ol id="plan"></ol>
+      </div>
+      <div id="notice" role="alert" hidden></div>
+      <div id="review" hidden><button id="cancel">取消</button><button class="primary" id="confirm">确认执行</button></div>
+      <button id="retry" hidden>重试保存</button>
+      <form>
+        <textarea maxlength="8000" rows="4" aria-label="演示要求" placeholder="输入主题或粘贴材料…"></textarea>
+        <div class="controls">
+          <select aria-label="执行模式"><option value="review">执行前确认</option><option value="direct">直接执行</option></select>
+          <button class="primary" id="send" disabled>生成大纲 ↑</button>
+        </div>
+      </form>
+      <small id="hint"></small>
+    </section>
+  </main>
+  <dialog>
+    <h3>新建会话？</h3>
+    <p>当前文稿会被替换，请先导出需要保留的内容。</p>
+    <div><button id="keep">取消</button> <button id="replace" class="primary">新建会话</button></div>
+  </dialog>
+</body>
 </html>

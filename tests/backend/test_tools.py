@@ -1,1 +1,42 @@
-# 阶段 1｜离线验证四种操作、重复提交、过期版本、非法输入及删除最后一页。
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "executas" / "ai-deck-studio"))
+from ai_deck_studio_plugin import invoke
+from deck.tools import apply
+
+
+class ToolTests(unittest.TestCase):
+    def setUp(self):
+        self.deck = apply("create_deck", {"deckId": "test"})
+        self.slide = dict(slideId="s1", title="标题", layout="cover", blocks=["正文"])
+
+    def args(self, method, deck, **changes):
+        approved = dict(method=method, slideId="s1", title="标题", layout="cover", afterId=None)
+        args = dict(deck=deck, slideId="s1", opId=method, approved=approved,
+                    expectedRevision=deck["revision"])
+        if method == "add_slide":
+            args["afterId"] = None
+        if method != "delete_slide":
+            args["slide"] = self.slide
+        return {**args, **changes}
+
+    def test_lifecycle(self):
+        added = apply("add_slide", self.args("add_slide", self.deck))
+        self.assertEqual(self.deck["slides"], [])
+        repeated = apply("add_slide", self.args("add_slide", added, expectedRevision=0))
+        self.assertEqual(added, repeated)
+        edited = apply("update_slide", self.args("update_slide", added,
+                       slide={**self.slide, "blocks": ["更新"]}))
+        self.assertEqual(edited["slides"][0]["blocks"], ["更新"])
+        deleted = apply("delete_slide", self.args("delete_slide", edited))
+        self.assertEqual((deleted["revision"], deleted["slides"]), (3, []))
+
+    def test_invalid(self):
+        for change in (dict(expectedRevision=1), dict(afterId="missing"),
+                       dict(slide={**self.slide, "title": "越权"}),
+                       dict(slide={**self.slide, "blocks": ["长" * 53]})):
+            self.assertFalse(invoke("add_slide", self.args("add_slide", self.deck, **change))["success"])
+        self.assertFalse(invoke("delete_slide", self.args("delete_slide", self.deck))["success"])
+        self.assertFalse(invoke("unknown", {})["success"])

@@ -1,6 +1,6 @@
 {
   "name": "ai-deck-studio",
-  "tagline": "TODO",
-  "description": "TODO",
+  "tagline": "从一句话到可编辑的演示文稿",
+  "description": "先审阅大纲，再逐页生成演示文稿。支持用自然语言增删改页，并导出 PowerPoint 文件。",
   "category": "productivity"
 }

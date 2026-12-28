@@ -1,1 +1,105 @@
-/* 阶段 1｜定义工作区、缩略图和预览样式，在小窗口内切换面板。 */
+* {box-sizing:border-box}
+:root {font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;color:#1a2238;--blue:#465bea;--border:#e3e7f0;--muted:#69748b}
+body {margin:0;height:100dvh;display:flex;flex-direction:column}
+[hidden],nav {display:none!important}
+dialog {border:0;border-radius:16px;padding:24px;color:inherit;max-width:min(390px,90vw)}
+dialog::backdrop {background:#12193d55}
+dialog div {margin-top:20px;text-align:right}
+button,select,textarea {font:inherit;color:inherit}
+button,select {border:1px solid var(--border);background:white;border-radius:9px;cursor:pointer;padding:8px 14px;font-weight:500;white-space:nowrap}
+button {display:inline-flex;align-items:center;justify-content:center;gap:7px}
+button:hover:not(:disabled),select:hover {color:var(--blue);background:#f3f5ff;border-color:#afbafa}
+button:disabled,select:disabled {cursor:default;opacity:.52}
+.primary {background:var(--blue);color:white;border-color:transparent}
+.primary:hover:not(:disabled) {background:#3348ce;color:white}
+button:focus-visible,select:focus-visible {outline:2px solid #8094ff}
+svg:not(.brand):not(#empty svg) {fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+header,footer,h2,.bar,.controls,#review {display:flex;align-items:center;gap:10px}
+header {height:68px;flex:none;border-bottom:1px solid var(--border);padding:0 22px}
+header strong {font-size:19px;letter-spacing:-.7px;white-space:nowrap}
+#demo {font-size:12px;padding:4px 7px;color:var(--blue)}
+@media(max-width:520px){header:has(#demo:not([hidden])) #mode {display:none} #demo {margin-right:auto}}
+#mode,h2 small {font-size:12px;color:var(--blue);background:#eff1ff;padding:2px 8px;border-radius:6px;white-space:nowrap}
+#name {flex:1;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+main {flex:1;min-height:0;display:grid;grid-template-columns:clamp(144px,14vw,210px) minmax(0,1fr) clamp(330px,28vw,410px)}
+aside,#assistant,#canvas {display:flex;flex-direction:column;min-height:0;min-width:0}
+h2 {font-size:15px;margin:0;padding:18px 20px;font-weight:650}
+aside {border-right:1px solid var(--border)}
+#rail,#feed {overflow:auto;scrollbar-width:thin}
+#rail {padding:0 15px 12px}
+#rail button {width:100%;padding:3px;border:2px solid transparent;margin-bottom:6px;display:block;text-align:left;white-space:normal}
+#rail .selected {border-color:var(--blue);background:#f2f5ff}
+#rail small {display:block;margin:0 0 4px 4px;color:var(--muted)}
+#rail .slide {box-shadow:0 0 0 1px #e2e6f0;border-radius:4px}
+.placeholder {border:1px dashed #ccd2e2;aspect-ratio:16/9;border-radius:7px;color:#8993aa;display:grid;place-items:center;background:#fafbfe;font-size:12px}
+#canvas {background:radial-gradient(#dfe4ef .85px,transparent 1px) 0 0/17px 17px,#f4f6fb;padding:0 4%;container-type:size}
+.bar,footer {height:60px;flex:none;color:#64708a;font-size:13px}
+.bar,.controls {justify-content:space-between}
+#stage {position:relative;width:min(100%, calc((100cqh - 126px) * 1.77778));margin:auto;aspect-ratio:16/9}
+.slide {position:relative;container-type:inline-size;background:white;width:100%;aspect-ratio:16/9;overflow:hidden;box-shadow:0 10px 34px #283d7210,0 2px 5px #283d720d;line-height:1.25;font-family:"Microsoft YaHei",sans-serif}
+.slide span {position:absolute;display:flex;align-items:center;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden}
+#empty {position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#empty svg {max-height:29%}
+h1,h3,p {margin:0}
+h1 {font-size:clamp(16px,1.7vw,25px);margin:2% 0 .5%;letter-spacing:.4px}
+p {color:var(--muted);line-height:1.8}
+#example {margin-top:3%;color:var(--blue);background:#f2f4ff;border:none}
+footer {justify-content:center;font-variant-numeric:tabular-nums}
+footer button {font-size:21px;width:30px;height:30px;border:none}
+#assistant {border-left:1px solid var(--border);padding:0 18px}
+#assistant h2 {padding:18px 0;border-bottom:1px solid var(--border)}
+#assistant svg {color:var(--blue)}
+#feed {flex:1;padding:22px 0 12px;overflow-wrap:anywhere}
+h3 {font-size:18px;margin-bottom:6px}
+#samples {margin-top:19px;display:grid;gap:9px}
+#samples button {padding:13px 12px;text-align:left;justify-content:start;white-space:normal}
+#samples b {background:#eff3ff;color:var(--blue);padding:4px 8px;border-radius:7px;font-size:16px}
+#samples button:nth-child(2) b {background:#eaf9f6;color:#178776}
+#samples button:nth-child(3) b {background:#fff3e5;color:#bc762d}
+#samples span {margin-left:auto;color:#77829a}
+#message {background:#eff2ff;margin-left:12%;padding:10px 14px;border-radius:13px 13px 2px 13px;white-space:pre-wrap;max-height:130px;overflow:auto}
+#progress {font-weight:600;margin-top:16px;color:var(--blue)}
+#plan {list-style:none;padding:0;margin:10px 0}
+li {padding:11px 0;border-bottom:1px solid var(--border)}
+li small {color:var(--blue)}
+li.done small {color:#168066}
+li strong {display:block;margin:3px 0}
+li p,#hint {font-size:12px}
+#notice {padding:9px;background:#fff1ec;color:#a43b1b;border-radius:8px;max-height:110px;overflow:auto}
+#review,#retry {margin-top:10px}
+#confirm {flex:1}
+form {padding:10px;margin-top:14px;border:1px solid #d1d8e9;border-radius:14px;box-shadow:0 3px 14px #23366509}
+form:focus-within {border-color:#8494ef;box-shadow:0 0 0 3px #eef1ff}
+textarea {width:100%;resize:none;display:block;border:none;outline:none;padding:4px;background:white}
+textarea::placeholder {color:#8893ab}
+.controls {margin-top:7px}
+select {font-size:13px;padding:7px 4px;border:none;background:#f4f6fa}
+#hint {color:var(--muted);padding:10px 0 14px;text-align:center}
+@media(max-width:1050px){main{grid-template-columns:0 minmax(0,1fr) 320px}aside{display:none}#empty p{font-size:12px}}
+@media(max-width:760px){
+  header {height:52px;padding:0 10px;gap:6px}
+  header strong,#name {display:none}
+  #mode {margin-right:auto}
+  header button {font-size:12px;padding:7px}
+  nav {display:flex!important;justify-content:center;gap:12px;padding:4px}
+  nav button {border:none;font-size:13px;padding:5px 12px}
+  nav .current {background:#eef2ff;color:var(--blue)}
+  main {display:flex}
+  #assistant,#canvas {width:100%}
+  main[data-view=canvas] #assistant,main[data-view=assistant] #canvas {display:none}
+  #assistant h2 {display:none}
+  #feed {padding:10px 0}
+  textarea {height:62px}
+  #empty svg {width:24%}
+  #example {padding:4px 9px}
+}
+@media(max-height:520px){
+  #assistant h2,#hint,#empty svg,.bar {display:none}
+  #feed {padding:5px 0}
+  form {margin:4px 0;padding:4px}
+  textarea {height:34px}
+  #stage {width:min(100%,calc((100cqh - 40px) * 1.77778))}
+  footer {height:38px}
+  #empty p {display:none}
+  #review:not([hidden]) ~ form {display:none}
+}

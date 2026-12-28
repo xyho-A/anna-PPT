@@ -1,38 +1,9 @@
-// Minimal Anna App bundle entry. Replace with real logic.
-import { AnnaAppRuntime } from "/static/anna-apps/_sdk/latest/index.js";
+import {connect} from './src/platform/anna.js';
+import {workspace} from './src/ui/workspace.js';
 
-const TOOL_ID = "tool-dev-ai-deck-studio";
-
-async function main() {
-  const status = document.getElementById("status");
-  const btn = document.getElementById("primary-btn");
-  if (!status || !btn) return;
-
-  let anna;
-  try {
-    anna = await AnnaAppRuntime.connect();
-  } catch (e) {
-    status.textContent = "Standalone preview (no host).";
-    return;
-  }
-
-  await anna.window.set_title({ title: "ai-deck-studio" });
-  status.textContent = "Ready.";
-
-  btn.addEventListener("click", async () => {
-    status.textContent = "Running…";
-    try {
-      const out = await anna.tools.invoke({
-        tool_id: TOOL_ID,
-        method: "ping",
-        args: {},
-      });
-      await anna.storage.set({ key: "ai-deck-studio:last", value: Date.now() });
-      status.textContent = JSON.stringify(out, null, 2);
-    } catch (e) {
-      status.textContent = "Error: " + e.message;
-    }
-  });
-}
-
-main();
+connect().then(workspace).catch(error => {
+  const notice = document.querySelector('#notice');
+  notice.hidden = false;
+  notice.textContent = '启动失败，请检查 Anna 连接或使用本地预览服务。' + error.message;
+  document.querySelector('main').dataset.view = 'assistant';
+});

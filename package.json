@@ -1,0 +1,6 @@
+{
+  "name": "ai-deck-studio",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test tests/frontend/run.test.js tests/frontend/export.test.js" }
+}

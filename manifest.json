@@ -15,9 +15,9 @@
     "views": [
       {
         "name": "main",
-        "title": "ai-deck-studio",
+        "title": "AI Deck Studio",
         "default": true,
-        "default_size": { "w": 480, "h": 360 },
+        "default_size": { "w": 1280, "h": 800 },
         "min_size": { "w": 320, "h": 240 }
       }
     ],
