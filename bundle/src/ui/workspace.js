@@ -1,4 +1,6 @@
-import {Studio} from '../agent/run.js';
+import {Studio, idle, running} from '../agent/run.js';
+import {historyPanel, renderMessages} from './history.js';
+import {pageEditor} from './editor.js';
 import {renderSlide} from '../deck/render.js';
 import {download} from '../deck/export.js';
 import {renderPlan} from './plan.js';
@@ -6,7 +8,7 @@ import {progress} from './progress.js';
 
 export async function workspace(host) {
   const $ = s => document.querySelector(s);
-  const input = $('textarea'), mode = $('select'), rail = $('#rail');
+  const input = $('form textarea'), mode = $('form select'), rail = $('#rail');
   const studio = new Studio(host, render);
   let selected = 0, lastDeck, exporting = false;
   const changeTab = view => {
@@ -21,7 +23,7 @@ export async function workspace(host) {
   async function perform(action) {
     try { await action(); }
     catch (error) {
-      studio.set({phase:'failed',error:error.message});
+      studio.set({phase:'failed',failedAt:studio.state.phase,error:error.message});
       input.value = studio.state.input || '';
       input.oninput();
     }
@@ -42,24 +44,84 @@ export async function workspace(host) {
     Array.from(rail.children).forEach((b,j) => b.classList.toggle('selected',!!count && j === selected));
     rail.children[selected]?.scrollIntoView({block:'nearest'});
   }
+  let typing = false;
+  function edit(change) {
+    typing = ['title','goal'].includes(change.field);
+    try { studio.edit(change); } finally { typing = false; }
+    const cards = $('#plan').children;
+    if (change.type === 'append') cards[cards.length-1]?.querySelector('input')?.focus();
+    if (change.type === 'move') cards[change.index+change.value]?.scrollIntoView({block:'nearest'});
+    if (change.type === 'restore') $('#feed').scrollTop = 0;
+  }
+  $('#append').onclick = () => edit({type:'append',value:studio.state.deck.slides.length});
+  $('#restore').onclick = () => edit({type:'restore'});
+  $('#pause').onclick = () => studio.pauseForReview();
+  historyPanel(studio,()=>{
+    input.value = '';
+    input.oninput();
+    changeTab('canvas');
+  });
+  pageEditor(studio,()=>selected);
+  $('#stop').onclick = () => perform(()=>studio.stop());
+  $('#resume').onclick = () => perform(()=>studio.next());
+  function renderTasks({pending,phase}) {
+    const stoppable = running(phase) || phase === 'unsaved';
+    $('#tasks').hidden = !pending.length && !stoppable;
+    $('#stop').hidden = !stoppable;
+    $('#resume').hidden = !pending.length || !idle(phase);
+    $('#queue').replaceChildren(...pending.map(({id,input,direct},i)=>{
+      const row = document.createElement('div');
+      const label = document.createElement('span');
+      label.textContent = (i+1)+' · '+(direct ? '直接' : '确认')+' · '+input;
+      label.title = input;
+      const remove = document.createElement('button');
+      remove.textContent = '×';
+      remove.setAttribute('aria-label','移除排队任务 '+(i+1));
+      remove.onclick = ()=>studio.remove(id);
+      row.append(label,remove);
+      return row;
+    }));
+  }
   function render(state) {
     const {deck, phase, active, steps, done} = state;
-    const busy = !['ready','complete','failed','interrupted'].includes(phase);
-    $('#demo').disabled = $('#new').disabled = busy;
+    const busy = !idle(phase);
+    const pending = state.pending.length > 0;
+    const queuing = running(phase) || (pending && !busy);
+    $('#demo').disabled = $('#new').disabled = $('#history').disabled = busy || pending;
     $('#example').disabled = busy;
-    input.disabled = mode.disabled = busy;
-    $('#send').textContent = deck.slides.length ? '提交修改 ↑' : '生成大纲 ↑';
-    input.placeholder = deck.slides.length ? '例如：把第 2 页改为对比页…' : '输入主题或粘贴材料…';
+    $('#edit-page').disabled = $('#delete-page').disabled = busy || !deck.slides.length;
+    $('#add-page').disabled = busy || deck.slides.length >= 20;
+    $('#page-tools').title = busy ? '请先停止或取消当前任务，再手动编辑' : '';
+    input.disabled = mode.disabled = busy && !queuing;
+    $('#send').textContent = queuing ? '追加任务 ↑' : deck.slides.length ? '提交修改 ↑' : '生成大纲 ↑';
+    input.placeholder = queuing ? '追加指令，当前任务完成后按顺序处理…' : deck.slides.length ? '例如：把第 2 页改为对比页…' : '输入主题或粘贴材料…';
+    renderTasks(state);
+    $('#turns').hidden = !state.messages.length;
+    $('#turns summary').textContent = '会话记录 · '+state.messages.length;
+    renderMessages($('#records'),state.messages);
     input.oninput();
     $('#intro').hidden = !!steps.length || busy || !!deck.slides.length;
     $('#message').hidden = !state.input;
     $('#message').textContent = state.input || '';
     $('#progress').textContent = progress(state);
-    $('#review').hidden = phase !== 'review';
+    if (phase === 'stopped') $('#feed').scrollTop = 0;
+    if (phase === 'stopped' && !host.offline && !host.demo) {
+      $('#progress').textContent += '。仅停止本地写入，远端生成可能仍会消耗额度。';
+    }
+    const review = phase === 'review';
+    $('#review').hidden = $('#edit-tools').hidden = !review;
+    $('#pause').hidden = phase !== 'approved';
+    $('form').hidden = $('#hint').hidden = review;
+    if (review) {
+      $('#restore').disabled = !state.plan.planRevision;
+      $('#append').disabled = state.plan.draft.length >= 20;
+      $('#confirm').disabled = !!state.error || !steps.length;
+      $('#confirm').onclick = () => perform(() => studio.execute(state.plan));
+    }
     $('#retry').hidden = phase !== 'unsaved';
     $('#export').disabled = exporting || !deck.slides.length;
     showError(state.error);
-    renderPlan($('#plan'), state);
+    if (!typing) renderPlan($('#plan'), state, edit);
     if (deck !== lastDeck) {
       $('#name').textContent = deck.slides[0]?.title || '未命名演示文稿';
       $('#total').textContent = deck.slides.length;
@@ -83,8 +145,8 @@ export async function workspace(host) {
       select(index >= 0 ? index : selected);
       lastDeck = deck;
     }
-    if (phase === 'complete') { changeTab('canvas'); $('#feed').scrollTop = 0; }
-    if (phase === 'review' || phase === 'planning') $('#feed').scrollTop = 0;
+    if (phase === 'complete' && !pending) { changeTab('canvas'); $('#feed').scrollTop = 0; }
+    if (phase === 'planning' || (phase === 'ready' && pending)) { changeTab('assistant'); $('#feed').scrollTop = 0; }
     if (phase === 'ready' && done === 0) $('#feed').scrollTop = 0;
   }
   $('#demo').hidden = host.offline;
@@ -143,19 +205,13 @@ export async function workspace(host) {
     input.value = '';
     perform(() => studio.submit(prompt, mode.value === 'direct'));
   };
-  $('#confirm').onclick = () => perform(() => studio.execute());
   $('#cancel').onclick = () => { input.value = studio.state.input; studio.cancel(); input.focus(); };
   $('#retry').onclick = () => studio.retry?.();
-  $('#new').onclick = () => {
-    if (studio.state.deck.slides.length) $('dialog').showModal();
-    else startNew();
-  };
-  $('#keep').onclick = () => $('dialog').close();
-  $('#replace').onclick = () => { $('dialog').close(); startNew(); };
-  async function startNew() {
+  $('#new').onclick = async () => {
     studio.set({phase:'loading'});
     input.value = '';
     await perform(() => studio.create());
+    changeTab('canvas');
   };
   $('#export').onclick = async () => {
     exporting = true;

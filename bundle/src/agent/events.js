@@ -1,5 +1,7 @@
-// The SDK reassembles rpc.stream by sequence. Never append the terminal copy twice.
-async function* withDeadline(stream) {
+import {untilStopped} from './queue.js';
+
+async function* withDeadline(stream,signal) {
+  if (signal) stream = untilStopped(stream,signal);
   const iterator = stream[Symbol.asyncIterator]?.() ?? stream[Symbol.iterator]();
   try {
     while (true) {
@@ -16,9 +18,10 @@ async function* withDeadline(stream) {
   } finally { iterator.return?.(); }
 }
 
-export async function* tokens(stream, onBatch) {
+// The SDK reassembles rpc.stream by sequence. Never append the terminal copy twice.
+export async function* tokens(stream, onBatch, signal) {
   let seen = '';
-  for await (const frame of withDeadline(stream)) {
+  for await (const frame of withDeadline(stream,signal)) {
     if (frame.event === 'error') throw Error(frame.message || 'Anna 生成失败');
     if (frame.event === 'model_token' && frame.text) {
       seen += frame.text;

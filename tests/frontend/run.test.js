@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {Studio} from '../../bundle/src/agent/run.js';
 import {tokens, lines} from '../../bundle/src/agent/events.js';
 import {compile} from '../../bundle/src/deck/store.js';
+import {progress} from '../../bundle/src/ui/progress.js';
 
 const step = {action:'add',page:0,title:'计划',layout:'cover',goal:'介绍'};
 const row = '{"step":1,"blocks":["正文"]}\n';
@@ -91,4 +92,37 @@ test('invalid second row preserves first checkpoint',async()=>{
   await assert.rejects(app.execute(),/顺序/);
   assert.equal(saved.at(-1).done,1);
   assert.equal(app.state.deck.revision,1);
+});
+
+test('five-page cycling outline accepts numbered pages and unnumbered entries', async()=>{
+  const pages = ['城市骑行计划','路线','装备','分工','出发'].map((title,i) =>
+    ({title,layout:['cover','points','compare','points','closing'][i],goal:'介绍'+title}));
+  for (const outline of [
+    {steps:pages},
+    {steps:pages.map((s,i)=>({...s,action:'add',page:i+1}))},
+    {slides:pages.map((s,i)=>({...s,action:'add_slide',page:String(i)}))}
+  ]) {
+    const {app,saved} = setup();
+    app.host.stream = () => [complete(JSON.stringify(outline))];
+    await app.init();
+    await app.submit('为团队制作 5 页城市骑行计划',false);
+    assert.equal(app.state.phase,'review');
+    assert.equal(saved.length,1);
+    const {steps} = app.state;
+    assert.equal(steps.length,5);
+    for (const [i,op] of steps.entries()) {
+      assert.equal(op.title,pages[i].title);
+      assert.equal(op.afterId,i ? steps[i-1].slideId : null);
+    }
+  }
+});
+
+test('planning errors identify the field and preserve original page checks',()=>{
+  const blank = {slides:[]}, existing = {slides:[{slideId:'first'}]};
+  assert.throws(()=>compile(blank,[step,{...step,goal:''}]), /第 2 步.*goal/);
+  assert.throws(()=>compile(blank,[{...step,action:'delete'}]), /空文稿/);
+  assert.throws(()=>compile(existing,[{...step,action:'update',page:'2'}]), /原稿页码/);
+  assert.throws(()=>compile(existing,[{...step,action:'delete',page:1},{...step,page:'1'}]), /待删除/);
+  assert.equal(compile(existing,[{...step,action:'update',page:'1'}])[0].slideId,'first');
+  assert.equal(progress({phase:'failed',failedAt:'planning',steps:[],done:0}),'规划失败 · 文稿未修改');
 });

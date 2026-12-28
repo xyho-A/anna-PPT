@@ -4,7 +4,7 @@ body {margin:0;height:100dvh;display:flex;flex-direction:column}
 [hidden],nav {display:none!important}
 dialog {border:0;border-radius:16px;padding:24px;color:inherit;max-width:min(390px,90vw)}
 dialog::backdrop {background:#12193d55}
-dialog div {margin-top:20px;text-align:right}
+.dialog-actions {margin-top:20px;text-align:right}
 button,select,textarea {font:inherit;color:inherit}
 button,select {border:1px solid var(--border);background:white;border-radius:9px;cursor:pointer;padding:8px 14px;font-weight:500;white-space:nowrap}
 button {display:inline-flex;align-items:center;justify-content:center;gap:7px}
@@ -102,4 +102,74 @@ select {font-size:13px;padding:7px 4px;border:none;background:#f4f6fa}
   footer {height:38px}
   #empty p {display:none}
   #review:not([hidden]) ~ form {display:none}
+}
+
+/* Inline plan review */
+#edit-tools {position:sticky;top:0;z-index:1;background:white;display:flex;justify-content:space-between;padding:8px 0}
+#edit-tools button,#pause {color:var(--blue);font-size:13px;padding:6px 10px}
+#review,#pause {margin:10px 0 15px}
+#plan .step-editor {border:1px solid var(--border);border-radius:12px;margin:0 1px 10px;padding:10px;background:#fafbff}
+#plan .step-editor:focus-within {border-color:#8694ff;background:#f6f7ff}
+.step-head,.step-title {display:flex;align-items:center;gap:4px}
+.step-head b {color:var(--blue);font-size:13px;margin-right:3px}
+.step-head button {background:transparent;font-size:16px;border:none;padding:1px 5px;min-width:24px}
+.step-head button:first-of-type {margin-left:auto}
+.step-head button:last-child:hover {color:#ba352b;background:#ffefec}
+.step-head select {padding:4px 0;font-size:12px;min-width:0}
+.step-title {margin:8px 0;gap:6px}
+.step-title select {padding:7px 3px;color:var(--blue);background:#e9edff}
+.step-title input,.step-editor textarea {border:1px solid var(--border);border-radius:7px;padding:7px;outline:none;color:inherit;font:inherit;min-width:0}
+.step-title input {flex:1;font-weight:600}
+.step-editor textarea {resize:vertical;min-height:58px;font-size:13px}
+.step-title input:focus,.step-editor textarea:focus {border-color:var(--blue)}
+.step-editor .delete-target {color:#a43b1b;margin-top:10px}
+#notice {flex-shrink:0}
+@media(max-height:420px){#edit-tools {position:static} #review {margin:2px 0} #review button {padding:4px 12px} #notice {max-height:36px}}
+
+/* Files, manual slide editing and task controls */
+#page-tools,.dialog-head,.file-row,#queue>div {display:flex;align-items:center;gap:6px}
+#page-tools button {padding:6px 10px;font-size:13px}
+#edit-page {color:var(--blue)}
+#delete-page:hover,#stop {color:#b03530;background:#fff6f5;border-color:#f2d0cc}
+#position {min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#library,#editor {width:min(540px,94vw);max-width:94vw;max-height:90dvh;box-shadow:0 18px 60px #0b194333}
+.dialog-head {justify-content:space-between;margin-bottom:14px}
+.dialog-head button {font-size:20px;padding:0 10px;border:0}
+dialog input,dialog select,dialog textarea {display:block;width:100%;margin:5px 0 12px;font:inherit;border:1px solid #d4dbed;border-radius:8px;padding:9px}
+dialog textarea:focus {outline:2px solid #8094ff}
+dialog label {display:block;margin-top:12px}
+dialog p {font-size:13px}
+dialog [role=alert] {color:#ac3129}
+#files {max-height:54dvh;overflow:auto}
+.file-row {border-top:1px solid var(--border);padding:8px 0}
+.file-row button:first-child {flex:1;min-width:0;justify-content:flex-start;text-align:left;padding:8px;border-color:transparent;gap:12px}
+.file-row .slide {width:98px;flex:none;border:1px solid var(--border)}
+.file-row button>span {min-width:0;display:grid;gap:3px}
+.file-row small,.file-row strong,#queue span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-row small, #turns summary {color:var(--muted)}
+#turns {font-size:13px;margin:0 0 12px}
+#turns summary {cursor:pointer}
+#turns article {margin:8px 0;padding:10px;background:#f7f8fc;border-radius:8px;white-space:pre-wrap}
+#tasks {padding-top:6px;border-top:1px solid var(--border);font-size:13px}
+#tasks button {padding:4px 9px}
+#queue {max-height:82px;overflow:auto}
+#queue>div {justify-content:space-between;margin-bottom:4px}
+#queue button {border:none}
+#stop {float:right}
+#resume {color:var(--blue)}
+#tasks:not([hidden]) ~ form textarea {height:54px}
+@media(max-width:520px){
+  header {gap:4px;padding:0 5px}
+  header button {padding:6px}
+  header .brand {width:26px}
+  #page-tools button {padding:6px}
+  .file-row .slide {width:64px}
+  #library,#editor {padding:14px}
+}
+@media(max-width:390px){header:has(#demo:not([hidden])) .brand,header #export svg {display:none}}
+@media(max-height:520px){
+  #canvas .bar {display:flex;height:38px}
+  #stage {width:min(100%,calc((100cqh - 80px) * 1.77778))}
+  #tasks:not([hidden]) ~ form textarea {height:30px}
+  #queue {max-height:30px}
 }

@@ -1,76 +1,181 @@
 import {compile, argumentsFor} from '../deck/store.js';
 import {repository} from '../data/repository.js';
+import {planMessage, revise, validateDraft} from './plan.js';
 import {session} from './session.js';
+import {Tasks, untilStopped} from './queue.js';
+
+export const running = phase => ['planning','approved','writing'].includes(phase);
+export const idle = phase => ['ready','complete','failed','interrupted','stopped'].includes(phase);
 
 export class Studio {
   constructor(host, render) {
     this.host = host;
     this.repo = repository(host);
     this.ai = session(host);
+    this.tasks = new Tasks();
     this.render = render;
-    this.state = {phase:'loading', done:0, steps:[]};
+    this.state = {phase:'loading',done:0,steps:[],messages:[],pending:[]};
   }
   set(patch) {
-    this.state = {...this.state, ...patch};
+    this.state = {...this.state,...patch,pending:[...this.tasks.pending]};
     this.render(this.state);
+  }
+  restore(record) {
+    this.tasks.reset(record.deck.deckId);
+    const {deck, done, steps, input, stopped} = record;
+    const messages = record.messages ?? (input ? [{input,result:'已保存 '+done+' 项操作'}] : []);
+    this.set({deck,done,steps,input,messages,plan:record.plan ?? null,error:null,active:null,
+      phase:stopped ? 'stopped' : done < steps.length ? 'interrupted' : 'ready'});
   }
   async init() {
     const saved = await this.repo.load();
     if (!saved) return this.create();
-    const {deck, done, steps, input} = saved;
-    this.set({deck, done, steps, input, error:null, active:null, phase:done < steps.length ? 'interrupted' : 'ready'});
+    this.restore(saved);
+  }
+  async open(id) {
+    const saved = await this.repo.get(id);
+    await this.repo.save(saved,true);
+    this.restore(saved);
   }
   async create() {
-    const deck = await this.host.invoke('create_deck', {deckId:crypto.randomUUID()});
-    const blank = {deck, steps:[], done:0, input:''};
+    const deck = await this.host.invoke('create_deck',{deckId:crypto.randomUUID()});
+    const blank = {deck,steps:[],done:0,input:'',messages:[]};
     await this.repo.save(blank);
-    this.set({...blank, phase:'ready', active:null, error:null});
+    this.restore(blank);
   }
-  async submit(input, direct) {
-    const {deck, phase} = this.state;
-    if (!input.trim() || !['ready','complete','failed','interrupted'].includes(phase)) return;
-    this.set({phase:'planning', batch:false, steps:[], done:0, input, error:null});
-    const steps = compile(deck, await this.ai.plan(input, deck));
-    this.set({phase:direct ? 'approved' : 'review', steps, base:deck.revision});
+  async submit(input,direct,fromQueue = false) {
+    const {deck,phase} = this.state;
+    if (!input.trim()) return;
+    if (running(phase) || (idle(phase) && this.tasks.pending.length && !fromQueue)) {
+      this.tasks.add(input,direct);
+      this.tasks.remember(deck.deckId);
+      this.set({});
+      return;
+    }
+    if (!idle(phase)) return;
+    const signal = this.tasks.start();
+    this.beforeRun = this.state.messages;
+    this.set({phase:'planning',plan:null,batch:false,steps:[],done:0,input,error:null});
+    let raw;
+    try { raw = await this.ai.plan(input,deck,signal); }
+    catch (error) { if (!signal.aborted) throw error; }
+    if (signal.aborted) return;
+    const steps = compile(deck,raw);
+    const plan = planMessage(steps);
+    this.set({phase:direct ? 'approved' : 'review',steps,plan,base:deck.revision});
     if (direct) {
-      await new Promise(resolve => setTimeout(resolve, 180));
-      await this.execute();
+      await new Promise(resolve=>setTimeout(resolve,2500));
+      if (!signal.aborted && this.state.phase === 'approved') await this.execute(plan);
     }
   }
-  cancel() {
-    if (this.state.phase === 'review') this.set({phase:'ready', steps:[], done:0});
+  async next() {
+    if (!idle(this.state.phase)) return;
+    const task = this.tasks.pending.shift();
+    if (task) {
+      this.tasks.remember(this.state.deck.deckId);
+      await this.submit(task.input,task.direct,true);
+    }
   }
-  async execute() {
-    const {phase, deck, steps, input, base} = this.state;
+  remove(id) {
+    this.tasks.remove(id);
+    this.tasks.remember(this.state.deck.deckId);
+    this.set({});
+  }
+  pauseForReview() {
+    if (this.state.phase === 'approved') this.set({phase:'review'});
+  }
+  edit(change) {
+    const {phase,plan,deck} = this.state;
+    if (!['approved','review'].includes(phase)) return;
+    const next = revise(plan,change);
+    if (next === plan) return;
+    this.set({phase:'review',plan:next,...validateDraft(deck,next)});
+  }
+  cancel() {
+    if (this.state.phase === 'review') {
+      this.tasks.invalidate();
+      this.set({phase:'ready',plan:null,steps:[],done:0,error:null,input:''});
+    }
+  }
+  async stop() {
+    if (!running(this.state.phase) && this.state.phase !== 'unsaved') return;
+    this.tasks.invalidate();
+    this.set({phase:'stopping'});
+    this.retry?.();
+    // A write already handed to storage must settle before a manual edit can begin.
+    if (this.saving) await this.saving.catch(()=>{});
+    const {deck,steps,done,input,plan} = this.state;
+    const messages = [...this.beforeRun,{input,result:'已停止，保存 '+done+' 项操作'}];
+    const record = {deck,steps,done,input,plan,messages,stopped:true};
+    try { await this.repo.save(record); }
+    catch (error) {
+      this.set({phase:'stopped',error:'已停止，停止记录未保存：'+error.message,messages});
+      return;
+    }
+    this.set({phase:'stopped',messages,error:null});
+  }
+  async manual(action,page,values,revision) {
+    if (!this.state.deck.slides.length && action !== 'add') throw Error('当前没有可编辑的页面');
+    if (!idle(this.state.phase) || revision !== this.state.deck.revision) throw Error('文稿已变化，请重新打开编辑器');
+    const {deck,messages,phase} = this.state;
+    const [op] = compile(deck,[{...values,action,page,goal:'手动编辑'}]);
+    this.tasks.invalidate();
+    this.set({phase:'saving',error:null});
+    try {
+      const next = await this.host.invoke(op.method,argumentsFor(deck,op,values.blocks,crypto.randomUUID()));
+      if (next.revision !== revision+1 || next.deckId !== deck.deckId) throw Error('文稿版本不符');
+      const result = '手动'+({add:'新增',update:'修改',delete:'删除'})[action]+'「'+op.title+'」';
+      const record = {deck:next,steps:[],done:0,input:'',plan:null,messages:[...messages,{result}]};
+      await this.repo.save(record);
+      this.set({...record,phase:'ready',active:op.slideId});
+    } catch (error) {
+      this.set({phase});
+      throw error;
+    }
+  }
+  async execute(confirmed = this.state.plan) {
+    const {phase,deck,steps,input,base} = this.state;
     if (!['review','approved'].includes(phase)) return;
+    if (confirmed !== this.state.plan || !steps.length || this.state.error) return;
     if (deck.revision !== base) throw Error('文稿已变化，请重新规划');
+    const signal = this.tasks.controller.signal;
     this.set({phase:'writing'});
     const runId = crypto.randomUUID();
     let count = 0;
-    for await (const row of this.ai.execute(input, deck, steps, () => this.set({batch:true}))) {
-      if (row.step !== count + 1 || !steps[count]) throw Error('步骤顺序异常，已暂停写入');
-      const op = steps[count];
-      const args = argumentsFor(this.state.deck, op, row.blocks, runId + ':' + count);
-      const next = await this.host.invoke(op.method, args);
-      if (next.revision !== base + count + 1 || next.deckId !== deck.deckId) throw Error('页面版本不符');
-      const checkpoint = {deck:next, done:++count, steps, input};
-      // Retain the exact payload on failure. Retrying only repeats storage.set.
-      while (true) {
-        try {
-          await this.repo.save(checkpoint);
-          break;
-        } catch (e) {
-          await new Promise(resolve => {
-            this.retry = resolve;
-            this.set({phase:'unsaved', error:'保存失败：' + e.message});
-          });
-          this.retry = null;
-          this.set({phase:'writing', error:null});
+    try {
+      const source = this.ai.execute(input,deck,steps,()=>{ if (!signal.aborted) this.set({batch:true}); },signal);
+      for await (const row of untilStopped(source,signal)) {
+        if (signal.aborted) return;
+        if (row.step !== count+1 || !steps[count]) throw Error('步骤顺序异常，已暂停写入');
+        const op = steps[count];
+        const args = argumentsFor(this.state.deck,op,row.blocks,runId+':'+count);
+        const next = await this.host.invoke(op.method,args);
+        if (signal.aborted) return;
+        if (next.revision !== base+count+1 || next.deckId !== deck.deckId) throw Error('页面版本不符');
+        const result = steps.slice(0,++count).map(s=>({add_slide:'新增',update_slide:'修改',delete_slide:'删除'})[s.method]+'「'+s.title+'」').join('、');
+        const checkpoint = {deck:next,done:count,steps,input,plan:confirmed,messages:[...this.beforeRun,{input,result}]};
+        while (!signal.aborted) {
+          try {
+            this.saving = this.repo.save(checkpoint);
+            await this.saving;
+            this.set({...checkpoint,active:op.slideId});
+            break;
+          } catch (e) {
+            if (signal.aborted) return;
+            await new Promise(resolve=>{
+              this.retry = resolve;
+              this.set({phase:'unsaved',error:'保存失败：'+e.message});
+            });
+            this.retry = null;
+            if (signal.aborted) return;
+            this.set({phase:'writing',error:null});
+          } finally { this.saving = null; }
         }
       }
-      this.set({...checkpoint, active:op.slideId});
-    }
+    } catch (error) { if (!signal.aborted) throw error; }
+    if (signal.aborted) return;
     if (count !== steps.length) throw Error('生成提前结束，请重新提交剩余要求');
     this.set({phase:'complete'});
+    await this.next();
   }
 }

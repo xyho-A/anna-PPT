@@ -24,7 +24,12 @@ export function samplePlan(input, deck) {
 export async function* sampleStream(steps) {
   for (const [i, step] of steps.entries()) {
     await new Promise(resolve => setTimeout(resolve, 370));
-    const blocks = sample.find(s => s[1] === step.title)?.[3] ?? [];
+    const match = sample.find(([layout,,goal]) => layout === step.layout && goal === step.goal);
+    const parts = step.goal.split(/[；;\n]+/).map(s => s.trim()).filter(Boolean);
+    const limit = step.layout === 'compare' ? 56 : step.layout === 'cover' ? 52 : 46;
+    const count = step.layout === 'points' ? 4 : step.layout === 'cover' ? 1 : 2;
+    const blocks = match ? [...match[3]] : parts.slice(0,count).map(p => p.slice(0,limit));
+    if (['points','compare'].includes(step.layout) && blocks.length < 2) blocks.push(step.title);
     yield JSON.stringify({step:i+1, blocks}) + '\n';
   }
 }
