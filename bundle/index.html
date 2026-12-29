@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>AI Deck Studio</title>
+  <title>叙页 PPT</title>
   <link rel="stylesheet" href="./src/ui/workspace.css">
   <script defer src="./vendor/pptxgen.bundle.js"></script>
   <script type="module" src="./app.js"></script>
@@ -12,10 +12,12 @@
   <header>
     <svg class="brand" width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
       <rect width="36" height="36" rx="10" fill="#465bea"/>
-      <path d="M7 17l11 6 11-6M7 22l11 6 11-6" stroke="white" fill="none" stroke-width="2" stroke-linejoin="round"/>
-      <path d="M6 13l12-6 12 6-12 6z" fill="white"/>
+      <rect x="6" y="7" width="24" height="18" rx="3" fill="white"/>
+      <path d="M10 12h9m-9 4h6m-6 4h4" stroke="#465bea" stroke-width="2" stroke-linecap="round"/>
+      <path d="M19 21l4-8 4 8z" fill="#6375ef"/>
+      <path d="M18 25v4m-5 0h10" stroke="white" stroke-width="2" stroke-linecap="round"/>
     </svg>
-    <strong>Deck Studio</strong><span id="mode">连接中</span>
+    <strong>叙页 PPT</strong><span id="mode">连接中</span>
     <div id="name">未命名演示文稿</div>
     <button id="versions" disabled>版本</button>
     <button id="history" disabled>历史</button>
@@ -61,8 +63,14 @@
         <details id="turns" hidden><summary>会话记录</summary><div id="records"></div></details>
         <div id="message" hidden></div>
         <div id="progress" role="status"></div>
+        <section id="suggestions" hidden>
+          <strong>接下来想怎么改？</strong>
+          <div id="next-prompts"></div>
+        </section>
         <div id="edit-tools" hidden>
-          <button id="append">＋ 添加一项</button><button id="restore">恢复原稿</button>
+          <button id="append">＋ 添加一项</button>
+          <button id="undo-replan" hidden>撤回 AI 修改</button>
+          <button id="restore">恢复原稿</button>
         </div>
         <ol id="plan"></ol>
       </div>
@@ -73,7 +81,17 @@
       </div>
       <div id="notice" role="alert" hidden></div>
       <button id="pause" hidden>先编辑规划</button>
-      <div id="review" hidden><button id="cancel">取消</button><button class="primary" id="confirm">确认执行</button></div>
+      <section id="brief-editor" hidden>
+        <label for="direction">整稿补充要求</label>
+        <p id="design-question"></p>
+        <textarea id="direction" rows="3" maxlength="8000" aria-describedby="design-question" placeholder="例如：面向首次来南京的学生，减少历史背景，突出周末路线。"></textarea>
+        <div id="review" hidden>
+          <button id="cancel">取消</button>
+          <button id="replan">AI 改大纲</button>
+          <button class="primary" id="confirm">确认生成</button>
+        </div>
+        <button id="stop-replan" hidden>停止调整，保留原稿</button>
+      </section>
       <button id="retry" hidden>重试保存</button>
       <button id="continue-writing" class="primary" hidden></button>
       <form>

@@ -5,7 +5,7 @@ export function presentation(deck) {
   if (!deck.slides.length) throw Error('请先生成页面');
   const ppt = new globalThis.PptxGenJS();
   ppt.layout = 'LAYOUT_WIDE';
-  ppt.author = 'AI Deck Studio';
+  ppt.author = '叙页 PPT';
   ppt.title = deck.slides[0].title;
   const pages = paginate(deck).slides;
   pages.forEach((slide, i) => {

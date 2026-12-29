@@ -24,6 +24,77 @@ async function setup() {
 }
 const editText = (index,value)=>({type:'text',index,value});
 
+test('global feedback revises the edited outline without writing until approval',async()=>{
+  const {app,writes,saved} = await setup();
+  const calls = [];
+  const responses = [
+    {steps:[{brief:'介绍南京'},{brief:'科教产业'}],question:'偏好手账还是地图风？'},
+    {steps:[{brief:'地铁周末游'},{brief:'美食路线'}],question:'偏好什么主色？'},
+    {steps:[{brief:'校园周末游'}]},
+    {step:1,title:'校园周末游',blocks:['地铁出发'],suggestions:['用路线图展示地铁换乘','增加雨天备选路线']}
+  ];
+  app.ai = session(app.host);
+  app.host.stream = req=>{
+    calls.push(JSON.parse(req.messages[0].content.text));
+    return [{event:'complete',content:{text:JSON.stringify(responses.shift())}}];
+  };
+  await app.submit('制作PPT介绍南京',false);
+  assert.equal(app.state.plan.question,'偏好手账还是地图风？');
+  app.edit(editText(0,'从地铁出发'));
+  app.edit({type:'remove',index:1});
+  app.edit({type:'direction',value:'面向大学生，做成旅行手账'});
+  const original = app.state.plan;
+  await Promise.all([app.replan(),app.replan()]);
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].direction,original.direction);
+  assert.deepEqual(calls[1].draft.map(s=>s.brief),['从地铁出发']);
+  assert.equal(app.state.plan.question,'偏好什么主色？');
+  app.edit({type:'direction',value:'面向大学生，缩到一页，用暖色'});
+  await app.replan();
+  assert.deepEqual(calls[2].draft.map(s=>s.brief),['地铁周末游','美食路线']);
+  await app.execute(original);
+  assert.equal(writes.length,0);
+  assert.equal(app.state.phase,'review');
+  assert.equal(saved.length,1);
+  await app.execute();
+  assert.equal(calls.length,4);
+  assert.equal(calls[3].direction,'面向大学生，缩到一页，用暖色');
+  assert.equal(calls[3].plan[0].brief,'校园周末游');
+  assert.equal(writes.length,1);
+  assert.deepEqual(saved.at(-1).messages[0].suggestions,['用路线图展示地铁换乘','增加雨天备选路线']);
+});
+
+test('undo, failure and cancellation preserve user edits and direct generation honors notes',async()=>{
+  const {app,writes} = await setup();
+  await app.submit('制作 1 页城市骑行计划',false);
+  app.edit(editText(0,'手动调整'));
+  app.edit({type:'direction',value:'改为 3 页'});
+  const original = app.state.plan;
+  await app.replan();
+  assert.equal(app.state.steps.length,3);
+  app.undoReplan();
+  assert.equal(app.state.plan,original);
+  app.ai.plan = async()=>[];
+  await app.replan();
+  assert.equal(app.state.plan,original);
+  assert.ok(app.state.revisionError);
+  let finish;
+  app.ai.plan = ()=>new Promise(resolve=>{finish=resolve});
+  const pending = app.replan();
+  app.cancelReplan();
+  finish([{brief:'迟到的草稿'}]);
+  await pending;
+  assert.equal(app.state.plan,original);
+  app.edit({type:'direction',value:'使用绿色'});
+  app.ai = session(app.host);
+  app.host.stream = req=>{
+    assert.equal(JSON.parse(req.messages[0].content.text).direction,'使用绿色');
+    return [{event:'complete',content:{text:'{"step":1,"blocks":["正文"]}'}}];
+  };
+  await app.execute();
+  assert.equal(writes.length,1);
+});
+
 test('only the latest edited plan can write and retains its original', async()=>{
   const {app,saved,writes} = await setup();
   await app.submit('制作 3 页城市骑行计划',false);

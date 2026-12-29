@@ -1,18 +1,23 @@
 import {compile} from '../deck/store.js';
 
 // Keep targets fixed while the user edits the narrative.
-export function planMessage(steps) {
+export function planMessage(steps,question='') {
   const original = steps.map(({method,page,title,goal}) => ({
     action:method.replace('_slide',''),page,title,
     text:title && !goal.startsWith(title) ? title+'\n'+goal : goal
   }));
-  return {id:crypto.randomUUID(),planRevision:0,original,draft:original,edits:[]};
+  return {id:crypto.randomUUID(),planRevision:0,original,draft:original,edits:[],
+    direction:'',question:typeof question==='string' ? question.trim().slice(0,120) : ''};
 }
 
 export function revise(plan,change) {
   const {type,index,value} = change;
   let draft = plan.draft.slice();
   const current = draft[index];
+  if (type==='direction') {
+    if (typeof value!=='string' || value===plan.direction) return plan;
+    return {...plan,direction:value,planRevision:plan.planRevision+1};
+  }
   if (type === 'restore') draft = plan.original;
   else if (type === 'append') {
     if (draft.length >= 20) return plan;
@@ -36,7 +41,14 @@ export function revise(plan,change) {
   if (type==='text' && last?.type===type && last.index===index) edits.pop();
   const planRevision = plan.planRevision+1;
   edits.push({...change,planRevision});
-  return {...plan,planRevision,draft,edits};
+  return {...plan,planRevision,draft,edits,direction:type==='restore' ? '' : plan.direction};
+}
+
+export function revisedOutline(plan,steps,question) {
+  const revised = planMessage(steps,question);
+  const planRevision = plan.planRevision+1;
+  const change = {type:'replan',planRevision,direction:plan.direction,draft:revised.draft};
+  return {...plan,planRevision,draft:revised.draft,question:revised.question,edits:[...plan.edits,change]};
 }
 
 export function validateDraft(deck,plan) {

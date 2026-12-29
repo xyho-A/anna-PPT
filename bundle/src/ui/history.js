@@ -130,12 +130,17 @@ export function historyPanel(studio,onOpen) {
 
 export function renderMessages(el,messages) {
   el.replaceChildren();
-  for (const {input,result} of messages) {
+  for (const {input,direction,result} of messages) {
     const turn = document.createElement('article');
     if (input) {
       const prompt = document.createElement('strong');
       prompt.textContent = input;
       turn.append(prompt);
+    }
+    if (direction) {
+      const note = document.createElement('p');
+      note.textContent = '整稿要求 · '+direction;
+      turn.append(note);
     }
     const reply = document.createElement('p');
     reply.textContent = result;

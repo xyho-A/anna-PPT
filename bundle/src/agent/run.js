@@ -1,11 +1,13 @@
 import {compile, argumentsFor, resolveContent} from '../deck/store.js';
 import {repository} from '../data/repository.js';
-import {planMessage, revise, validateDraft} from './plan.js';
+import {planMessage, revise, revisedOutline, validateDraft} from './plan.js';
 import {session} from './session.js';
 import {Tasks, untilStopped} from './queue.js';
 import {IncompletePage} from './events.js';
+import {checkGeneratedPage} from '../deck/consistency.js';
 
 const MAX_CONTINUATIONS = 2;
+const outline = (deck,raw)=>compile(deck,Array.isArray(raw) ? raw : raw?.steps);
 
 export const running = phase => ['planning','approved','writing'].includes(phase);
 export const idle = phase => ['ready','complete','failed','interrupted','stopped'].includes(phase);
@@ -27,7 +29,7 @@ export class Studio {
     this.tasks.reset(record.deck.deckId);
     const {deck, done, steps, input, stopped} = record;
     const messages = record.messages ?? (input ? [{input,result:'已保存 '+done+' 项操作'}] : []);
-    this.set({deck,done,steps,input,messages,plan:record.plan ?? null,error:null,active:null,
+    this.set({deck,done,steps,input,messages,plan:record.plan ?? null,error:null,active:null,previousPlan:null,revisionError:null,
       phase:stopped ? 'stopped' : done < steps.length ? 'interrupted' : 'ready'});
   }
   async init() {
@@ -65,13 +67,13 @@ export class Studio {
     if (!idle(phase)) return;
     const signal = this.tasks.start();
     this.beforeRun = this.state.messages;
-    this.set({phase:'planning',plan:null,batch:false,steps:[],done:0,input,error:null});
+    this.set({phase:'planning',plan:null,batch:false,steps:[],done:0,input,error:null,previousPlan:null,revisionError:null});
     let raw;
     try { raw = await this.ai.plan(input,deck,signal); }
     catch (error) { if (!signal.aborted) throw error; }
     if (signal.aborted) return;
-    const steps = compile(deck,raw);
-    const plan = planMessage(steps);
+    const steps = outline(deck,raw);
+    const plan = planMessage(steps,raw?.question);
     this.set({phase:direct ? 'approved' : 'review',steps,plan,base:deck.revision});
     if (direct) {
       await new Promise(resolve=>setTimeout(resolve,2500));
@@ -99,12 +101,38 @@ export class Studio {
     if (!['approved','review'].includes(phase)) return;
     const next = revise(plan,change);
     if (next === plan) return;
-    this.set({phase:'review',plan:next,...validateDraft(deck,next)});
+    this.set({phase:'review',plan:next,revisionError:null,...validateDraft(deck,next)});
+  }
+  async replan() {
+    const {phase,plan,deck,input,error} = this.state;
+    if (phase!=='review' || error || !plan.direction.trim()) return;
+    const signal = this.tasks.start();
+    const draft = plan.draft.map(({action,page,text})=>({action,page,brief:text}));
+    this.set({phase:'replanning',revisionError:null});
+    try {
+      const raw = await this.ai.plan(input,deck,signal,{direction:plan.direction.trim(),draft});
+      if (signal.aborted) return;
+      const steps = outline(deck,raw);
+      const next = revisedOutline(plan,steps,raw?.question);
+      this.set({phase:'review',previousPlan:plan,plan:next,steps,error:null});
+    } catch (e) {
+      if (!signal.aborted) this.set({phase:'review',revisionError:'已保留原大纲。'+e.message});
+    }
+  }
+  cancelReplan() {
+    if (this.state.phase!=='replanning') return;
+    this.tasks.start();
+    this.set({phase:'review'});
+  }
+  undoReplan() {
+    const {phase,previousPlan:plan,deck} = this.state;
+    if (phase!=='review' || !plan) return;
+    this.set({plan,previousPlan:null,revisionError:null,...validateDraft(deck,plan)});
   }
   cancel() {
     if (this.state.phase === 'review') {
       this.tasks.invalidate();
-      this.set({phase:'ready',plan:null,steps:[],done:0,error:null,input:''});
+      this.set({phase:'ready',plan:null,steps:[],done:0,error:null,input:'',previousPlan:null,revisionError:null});
     }
   }
   async stop() {
@@ -199,7 +227,7 @@ export class Studio {
       });
       const source = this.ai.execute(input,deck,remaining,()=>{
         if (!signal.aborted) this.set({batch:true});
-      },signal,offset);
+      },signal,offset,this.state.plan?.direction?.trim());
       try {
         for await (const row of untilStopped(source,signal)) {
           if (signal.aborted) return;
@@ -224,7 +252,7 @@ export class Studio {
     const offset = this.state.done;
     if (deck.revision !== base+offset) throw Error('文稿已变化，请重新规划');
     const signal = this.tasks.controller.signal;
-    this.set({phase:'writing',continuing:false});
+    this.set({phase:'writing',continuing:false,revisionError:null,previousPlan:null});
     const runId = crypto.randomUUID();
     const written = steps.slice(0,offset);
     let count = offset;
@@ -232,14 +260,26 @@ export class Studio {
       for await (const row of this.content(input,steps,signal)) {
         if (signal.aborted) return;
         const {op,blocks} = resolveContent(steps[count],row);
+        const instruction = [input,confirmed.direction,op.goal].join('\n');
+        if (blocks.length>=4 && /紧凑|压缩到一页|放在?同一页|放在?一页|合并?成一页|合并到一页|fit (?:on|onto) one slide/i.test(instruction)) {
+          op.layout = 'points';
+          delete op.design;
+        }
         const args = argumentsFor(this.state.deck,op,blocks,runId+':'+count);
+        checkGeneratedPage(this.state.deck,args.slide,steps.slice(count+1),instruction);
         const next = await this.host.invoke(op.method,args);
         if (signal.aborted) return;
         if (next.revision !== base+count+1 || next.deckId !== deck.deckId) throw Error('页面版本不符');
         written.push(op);
         count++;
         const result = written.map(s=>({add_slide:'新增',update_slide:'修改',delete_slide:'删除'})[s.method]+'「'+s.title+'」').join('、');
-        const checkpoint = {deck:next,done:count,steps:[...written,...steps.slice(count)],input,plan:confirmed,messages:[...this.beforeRun,{input,result}]};
+        const turn = {input,result};
+        if (confirmed.direction?.trim()) turn.direction = confirmed.direction.trim();
+        if (count===steps.length && Array.isArray(row.suggestions)) {
+          turn.suggestions = [...new Set(row.suggestions.filter(s=>typeof s==='string' && s.trim() && s.length<=120)
+            .map(s=>s.trim()))].slice(0,2);
+        }
+        const checkpoint = {deck:next,done:count,steps:[...written,...steps.slice(count)],input,plan:confirmed,messages:[...this.beforeRun,turn]};
         while (!signal.aborted) {
           try {
             this.saving = this.repo.save(checkpoint);

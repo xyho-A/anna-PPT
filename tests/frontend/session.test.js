@@ -65,6 +65,7 @@ test('archives preserve conversations, edits and original IDs',async()=>{
 test('queued requests plan in FIFO order against committed revisions',async()=>{
   const {app} = await setup();
   const seen = [];
+  app.ai.execute = input=>[{step:1,title:input,blocks:['正文']}];
   app.ai.plan = async(input,deck)=>{seen.push([input,deck.revision]);return [step];};
   const first = app.submit('一',false);
   const queued = [app.submit('二',false)];
@@ -167,7 +168,7 @@ test('automatic continuation is bounded and stops immediately when cancelled',as
     app.ai.plan = async()=>[step,step,step,step];
     app.ai.execute = ()=>{
       requests++;
-      return requests===2 && action==='empty' ? [] : [{step:1,blocks:['正文']}];
+      return requests===2 && action==='empty' ? [] : [{step:1,blocks:['正文'+requests]}];
     };
     app.render = state=>{
       if (action==='stop' && state.phase==='writing' && state.continuing) stopping=app.stop();
@@ -184,6 +185,25 @@ test('automatic continuation is bounded and stops immediately when cancelled',as
     }
     assert.equal(app.state.done,action==='limit'?3:1);
   }
+});
+
+test('compact an existing five-point comparison and reject duplicate inserts',async()=>{
+  const {app} = await setup();
+  const blocks = ['行前检查','规划路线','路口礼让','途中补给','结伴返程'];
+  await app.manual('add',0,{layout:'compare',title:'骑行提示',blocks},0);
+  const id = app.state.deck.slides[0].slideId;
+  app.ai.plan = async()=>[{action:'update',page:1,brief:'保留所有要点'}];
+  app.ai.execute = ()=>[{step:1,title:'骑行提示',blocks,layout:'compare'}];
+  await app.submit('五点放在一页',false);
+  await app.execute();
+  assert.equal(app.state.deck.slides[0].layout,'points');
+  assert.equal(app.state.deck.slides[0].slideId,id);
+  app.ai.plan = async()=>[{action:'add',page:1,brief:'补充信息'}];
+  app.ai.execute = ()=>[{step:1,title:'骑行提示。',blocks:[...blocks].reverse()}];
+  await app.submit('补充信息',false);
+  await assert.rejects(app.execute(),/重复/);
+  assert.equal(app.state.deck.revision,2);
+  assert.equal(app.state.deck.slides.length,1);
 });
 
 test('a failed stream does not start queued work or discard the last page',async()=>{

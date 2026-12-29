@@ -118,6 +118,25 @@ select {font-size:13px;padding:7px 4px;border:none;background:#f4f6fa}
 #edit-tools {position:sticky;top:0;z-index:1;background:white;display:flex;justify-content:space-between;padding:8px 0}
 #edit-tools button,#pause {color:var(--blue);font-size:13px;padding:6px 10px}
 #review,#pause {margin:10px 0 15px}
+#brief-editor {border-top:1px solid var(--border);padding-top:10px}
+#brief-editor label,#suggestions strong {font-size:14px;font-weight:650}
+#design-question {font-size:13px;line-height:1.5;color:var(--muted);margin:4px 0 8px;max-height:4.5em;overflow:auto}
+#direction {border:1px solid var(--border);border-radius:10px;padding:9px 11px;line-height:1.5;height:clamp(64px,11vh,112px);resize:vertical;max-height:24vh}
+#direction:focus {border-color:var(--blue)}
+#brief-editor #review {gap:6px;margin:8px 0 4px}
+#review button,#edit-tools button {padding:7px 8px;font-size:13px}
+#replan {color:var(--blue)}
+#stop-replan {width:100%;margin:8px 0}
+#suggestions {margin:14px 0 18px}
+#next-prompts {display:grid;gap:6px;margin-top:8px}
+#next-prompts button {text-align:left;justify-content:space-between;white-space:normal;font-size:13px;line-height:1.5;padding:9px 10px}
+#next-prompts button::after {content:'↗';color:var(--blue)}
+@media(max-height:520px){
+  #design-question {display:none}
+  #direction {height:40px}
+  #brief-editor {padding:2px 0}
+  #brief-editor label {font-size:12px}
+}
 #plan .step-editor {border:1px solid var(--border);border-radius:12px;margin:0 1px 10px;padding:10px;background:#fafbff}
 #plan .step-editor:focus-within {border-color:#8694ff;background:#f6f7ff}
 .step-head {display:flex;align-items:center;gap:4px}

@@ -26,6 +26,22 @@ test('actual PPTX contains editable text in order',async()=>{
 
 import {paginate} from '../../bundle/src/deck/layout.js';
 
+test('five points share one physical page in preview and PPTX',async()=>{
+  const blocks = Array.from({length:5},(_,i)=>'要点'+i+'重点内容'.repeat(10));
+  const deck = {slides:[{title:'五项措施',layout:'points',blocks}]};
+  const pages = paginate(deck).slides;
+  assert.equal(pages.length,1);
+  assert.equal(pages[0].items.length,5);
+  assert.ok(pages[0].size<23);
+  const context = {setTimeout,clearTimeout,setImmediate,console,Buffer,Uint8Array,ArrayBuffer,TextEncoder};
+  vm.runInNewContext(readFileSync(new URL('../../bundle/vendor/pptxgen.bundle.js',import.meta.url),'utf8'),context);
+  globalThis.PptxGenJS = context.PptxGenJS;
+  const zip = await context.JSZip.loadAsync(await presentation(deck).write({outputType:'uint8array'}));
+  assert.equal(zip.file('ppt/slides/slide2.xml'),null);
+  const xml = await zip.file('ppt/slides/slide1.xml').async('string');
+  for (let i=0;i<5;i++) assert.ok(xml.includes('要点'+i));
+});
+
 test('designed slides keep native graphics and text, unsafe layouts use the template',async()=>{
   const design = {bg:'182735',art:[['ellipse',610,40,300,300,'EE6622']],
     boxes:[[50,50,490,140,48,'FFFFFF',1],[50,240,490,90,24,'EEEEEE',0]]};

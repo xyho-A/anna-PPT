@@ -65,10 +65,21 @@ function groups(slide) {
       i+=columns;
     }
   } else if (layout === 'points') {
-    for (let i=0;i<blocks.length;i+=4) {
-      const {lines,size,capacity} = fit(blocks.slice(i,i+4),775,268,23,false);
+    // Fit the entire topic before deciding whether it needs continuation pages.
+    // Keep each point intact whenever it can fit on a fresh page.
+    const {lines,size,capacity} = fit(blocks,775,268,23,false);
+    {
       let items = [], free = capacity;
       for (const [k,paragraph] of lines.entries()) {
+        const remaining = lines.length-k;
+        // Balance the last two pages instead of leaving a single short point.
+        if (items.length && remaining<=capacity && free<remaining &&
+            remaining===Math.ceil((items.length+remaining)/2) &&
+            lines.slice(k).reduce((n,p)=>n+p.length,0)<=capacity) {
+          pages.push({items,size});
+          items = [];
+          free = capacity;
+        }
         let offset = 0;
         while (offset < paragraph.length) {
           if (!free || (paragraph.length <= capacity && paragraph.length > free)) {
@@ -77,7 +88,7 @@ function groups(slide) {
             free = capacity;
           }
           const part = paragraph.slice(offset,offset+free);
-          items.push({number:i+k+1,value:part.join('\n'),rows:part.length});
+          items.push({number:k+1,value:part.join('\n'),rows:part.length});
           offset += part.length;
           free -= part.length;
         }

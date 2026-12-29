@@ -3,6 +3,7 @@ import {historyPanel, renderMessages} from './history.js';
 import {replayPanel} from './replay.js';
 import {pageEditor} from './editor.js';
 import {paginate} from '../deck/layout.js';
+import {duplicatePairs} from '../deck/consistency.js';
 import {renderSlide} from '../deck/render.js';
 import {download} from '../deck/export.js';
 import {renderPlan} from './plan.js';
@@ -11,6 +12,7 @@ import {progress} from './progress.js';
 export async function workspace(host) {
   const $ = s => document.querySelector(s);
   const input = $('form textarea'), mode = $('#execution'), rail = $('#rail');
+  const direction = $('#direction');
   const studio = new Studio(host, render);
   const downloads = new Map();
   function updateBackup(deck) {
@@ -53,7 +55,7 @@ export async function workspace(host) {
   }
   let typing = false;
   function edit(change) {
-    typing = change.type === 'text';
+    typing = change.type === 'text' || change.type === 'direction';
     try { studio.edit(change); } finally { typing = false; }
     const cards = $('#plan').children;
     if (change.type === 'append') cards[cards.length-1]?.querySelector('textarea')?.focus();
@@ -62,6 +64,16 @@ export async function workspace(host) {
   }
   $('#append').onclick = () => edit({type:'append',value:studio.state.deck.slides.length});
   $('#restore').onclick = () => edit({type:'restore'});
+  direction.oninput = ()=>edit({type:'direction',value:direction.value});
+  $('#replan').onclick = async()=>{
+    await studio.replan();
+    if (studio.state.phase==='review') $('#feed').scrollTop = 0;
+  };
+  $('#stop-replan').onclick = ()=>studio.cancelReplan();
+  $('#undo-replan').onclick = ()=>{
+    studio.undoReplan();
+    $('#feed').scrollTop = 0;
+  };
   $('#pause').onclick = () => studio.pauseForReview();
   historyPanel(studio,()=>{
     input.value = '';
@@ -88,6 +100,36 @@ export async function workspace(host) {
       remove.onclick = ()=>studio.remove(id);
       row.append(label,remove);
       return row;
+    }));
+  }
+  function renderSuggestions({phase,deck,messages,done,steps}) {
+    const pairs = !host.offline && (phase==='complete' || phase==='ready') ? duplicatePairs(deck) : [];
+    const show = (phase==='complete' || phase==='ready') && ((done>0 && done===steps.length) || pairs.length) && deck.slides.length>0;
+    $('#suggestions').hidden = !show;
+    if (!show) return;
+    const first = deck.slides[0].title.slice(0,24);
+    const last = paginate(deck).slides.length;
+    const prompts = new Set();
+    if (pairs.length) {
+      const pages = paginate(deck).slides;
+      const [a,b] = pairs[0].map(n=>pages.findIndex(p=>p.source===n-1)+1);
+      prompts.add('检查第 '+a+' 页与第 '+b+' 页的重复内容，合并时保留所有独有信息。');
+    }
+    for (const suggestion of messages.at(-1)?.suggestions || []) if (prompts.size<2) prompts.add(suggestion);
+    const fallback = host.offline ? ['把第 1 页改为三条骑行路线的难度对比','在末尾添加一页骑行结论'] :
+      ['把「'+first+'」的开场改成一个能引起听众兴趣的问题。',
+        last>1 ? '把第 '+last+' 页改成结论页，给出一个明确的下一步行动。' : '为第 1 页设计一版大标题、高对比配色的封面。'];
+    for (const prompt of fallback) if (prompts.size<2) prompts.add(prompt);
+    $('#next-prompts').replaceChildren(...Array.from(prompts,prompt=>{
+      const button = document.createElement('button');
+      button.textContent = prompt;
+      button.onclick = ()=>{
+        const draft = input.value.trimEnd();
+        if (!draft.endsWith(prompt)) input.value = draft ? draft+'\n'+prompt : prompt;
+        input.oninput();
+        input.focus();
+      };
+      return button;
     }));
   }
   function render(state) {
@@ -119,22 +161,34 @@ export async function workspace(host) {
     $('#message').hidden = !state.input;
     $('#message').textContent = state.input || '';
     $('#progress').textContent = progress(state);
+    renderSuggestions(state);
     if (phase === 'stopped') $('#feed').scrollTop = 0;
     if (phase === 'stopped' && !host.offline) {
       $('#progress').textContent += '。已停止本地写入，远端状态未知。';
     }
     const review = phase === 'review';
+    const replanning = phase === 'replanning';
     $('#review').hidden = $('#edit-tools').hidden = !review;
+    $('#brief-editor').hidden = !review && !replanning;
+    $('#stop-replan').hidden = !replanning;
+    direction.disabled = replanning;
     $('#pause').hidden = phase !== 'approved';
-    $('form').hidden = review;
+    $('form').hidden = review || replanning;
     $('#save-status').textContent = phase === 'unsaved' ? '未保存，请重试' :
       phase === 'saving' ? '保存中…' :
-      review ? '规划尚未保存' :
+      replanning ? '正在修改大纲，文稿尚未改动' :
+      review ? '调整页数或结构，请先点「AI 改大纲」' :
       queuing || phase === 'stopping' ? '任务进行中，关闭会中断' :
       !deck.slides.length ? '' :
       host.offline ? '已保存到此浏览器' :
       host.temporary ? '调试环境 · 建议导出备份' : '已保存到 Anna';
     if (review) {
+      if (direction.value!==state.plan.direction) direction.value = state.plan.direction;
+      $('#design-question').textContent = host.offline ? '本地骑行样本可试试“改为 3 页”。' :
+        state.plan.question || '想让哪类听众记住什么？也可以指定配色和语气。';
+      direction.placeholder = host.offline ? '改为 3 页' : '补充受众、内容重点、整体风格或篇幅…';
+      $('#replan').disabled = !state.plan.direction.trim() || !!state.error;
+      $('#undo-replan').hidden = !state.previousPlan;
       $('#restore').hidden = !state.plan.planRevision;
       $('#append').disabled = state.plan.draft.length >= 20;
       $('#confirm').disabled = !!state.error || !steps.length;
@@ -144,7 +198,7 @@ export async function workspace(host) {
     $('#continue-writing').hidden = !studio.canContinue();
     $('#continue-writing').textContent = done ? '继续生成剩余 '+(steps.length-done)+' 步' : '沿用大纲重新生成';
     $('#export').disabled = exporting || !deck.slides.length;
-    showError(state.error);
+    showError(state.error || state.revisionError);
     if (!typing) renderPlan($('#plan'), state, edit);
     if (deck !== lastDeck) {
       $('#name').textContent = deck.slides[0]?.title || '未命名演示文稿';
@@ -170,15 +224,20 @@ export async function workspace(host) {
       select(index >= 0 ? index : selected);
       lastDeck = deck;
     }
-    if (phase === 'complete' && !pending) { changeTab('canvas'); $('#feed').scrollTop = 0; }
+    if (phase === 'complete' && !pending) {
+      $('#feed').scrollTop = 0;
+      $('#suggestions').scrollIntoView({block:'nearest'});
+    }
     if (phase === 'planning' || (phase === 'ready' && pending)) { changeTab('assistant'); $('#feed').scrollTop = 0; }
     if (phase === 'ready' && done === 0) $('#feed').scrollTop = 0;
   }
   function configureExamples() {
     $('#mode').textContent = host.offline ? '本地预览' : 'Anna AI';
     const examples = host.offline
-      ? ['制作 5 页城市骑行计划','制作 3 页城市骑行计划','制作 1 页城市骑行封面']
-      : ['为团队制作 5 页城市骑行计划','制作 6 页季度项目进展汇报','用 4 页介绍新产品的核心价值'];
+      ? ['制作 5 页城市骑行计划，比较通勤与休闲路线','制作 3 页新手骑行介绍，强调安全和停车','制作 1 页团队骑行封面，用双轮图形点题']
+      : ['给第一次来南京的大学生做 6 页周末攻略，按两天安排景点、美食和地铁换乘，采用暖色旅行手账风。',
+         '为产品经理做 5 页 AI 会议纪要工具演示，围绕会前准备、会中记录、会后跟进，最后列出试用步骤。',
+         '为零基础同事做 4 页城市骑行安全培训，用醒目的黄黑配色，讲清出发检查、路口避险和掉队处理。'];
     examples.forEach((title,i) => {
       const btn = document.createElement('button');
       const icon = document.createElement('b'), arrow = document.createElement('span');

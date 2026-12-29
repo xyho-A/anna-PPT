@@ -1,11 +1,11 @@
 {
-  "name": "ai-deck-studio",
+  "name": "叙页 PPT",
   "slug": "ai-deck-studio",
   "version": "0.1.0",
   "bundled_executas": {
     "deck": {"path":"./executas/ai-deck-studio"}
   },
-  "tagline": "从一句话到可编辑的演示文稿",
-  "description": "先审阅大纲，再逐页生成演示文稿。支持用自然语言增删改页，并导出 PowerPoint 文件。",
+  "tagline": "和 AI 一起改大纲，逐页生成可编辑的 PPT",
+  "description": "输入主题或材料，先调整整稿方向和逐页大纲，再生成幻灯片。用自然语言改稿、手动编辑页面、回看历史版本，导出可编辑的 PowerPoint 文件。",
   "category": "productivity"
 }

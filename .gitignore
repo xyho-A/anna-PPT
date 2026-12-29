@@ -46,5 +46,5 @@ test-results/
 Thumbs.db
 
 # docs
-docs/
+/docs
 AGENTS.md
