@@ -1,4 +1,4 @@
-# 叙页 PPT
+# Anna PPT
 
 在 [Anna](https://staging.anna.partners/developers) 上和 AI 一起做演示文稿。先把想讲的内容整理成可以直接修改的大纲，再逐页生成，最后导出能在 PowerPoint 里继续编辑的 `.pptx`。
 
