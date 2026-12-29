@@ -36,3 +36,7 @@ Anna 模型返回大纲、标题、正文和布局数据。应用将确认过的
 目前每份文稿最多支持 20 个规划主题，长文会自动拆成续页。自由设计支持文字和基础几何图形，暂不支持导入已有 PPTX 或生成照片。
 
 **Anna 应用标识** `ai-deck-studio` · [开发、测试与发布](docs/README.md)
+
+## Anna APP
+
+该应用已经发布到[Anna staging 平台](https://staging.anna.partners). APP name: PPT制作; slug: ai-deck-studio.
