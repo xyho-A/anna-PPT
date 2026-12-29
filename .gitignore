@@ -48,4 +48,5 @@ Thumbs.db
 # docs
 /docs/*
 !/docs/preview.png
+!/docs/README.md
 AGENTS.md
