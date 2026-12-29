@@ -34,13 +34,16 @@ export function request(stage, input, deck, plan, offset=0, context={}) {
   paginate(deck).slides.forEach((p,i)=>ranges[p.source].push(i+1));
   const continuation = offset ? '已完成前 '+offset+' 步，沿用已有风格。只生成以下剩余 '+plan.length+' 步，step 重新从 1 开始，勿重复已完成页面。' : '';
   const targets = new Set(plan?.filter(op=>op.method==='update_slide').map(op=>op.page));
-  return {systemPrompt:common + instruction + continuation, temperature:0.25, thinking:false,
+  const cover = deck.slides.length ?
+    '封面是可编辑的第一个主题。明确要求改封面时必须针对主题1执行 update。全稿换风格时包含封面，用户明确排除时除外。只要求封面参考后续页时，正文只供参考，不修改。视觉修改保留原文，输出新的有效设计，不能仅描述打算怎么改。' : '';
+  return {systemPrompt:common + instruction + cover + continuation, temperature:0.25, thinking:false,
     maxTokens:planning ? 3500 : 6000,
     messages:[{role:'user', content:{type:'text', text:JSON.stringify({
       input, direction:context.direction || undefined, draft:context.draft,
       duplicatePairs:deck.slides.length ? duplicatePairs(deck) : undefined,
       slides:deck.slides.map(({title,layout,blocks,style,design},i)=>({
         page:i+1,displayPages:ranges[i],title,layout,blocks,style,
+        background:design?.bg,
         design:planning || (offset && i!==deck.slides.length-1 && !targets.has(i+1)) ? undefined : design
       })),plan
     })}}]};

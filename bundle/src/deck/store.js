@@ -87,7 +87,8 @@ export function argumentsFor(deck, approved, blocks, opId) {
   const args = {deck, approved:scope, slideId, opId, expectedRevision:deck.revision};
   if (method === 'add_slide') args.afterId = afterId;
   if (method !== 'delete_slide') {
-    const style = deck.slides.length ? deck.slides[0].style ?? 'classic' : chooseStyle(approved.style,title);
+    const existing = deck.slides.find(s=>s.slideId===slideId);
+    const style = approved.styleOverride ?? existing?.style ?? deck.slides[0]?.style ?? chooseStyle(approved.style,title);
     args.slide = {slideId,title,layout,blocks,style};
     if (validDesign(approved.design,blocks.length)) args.slide.design = approved.design;
   }

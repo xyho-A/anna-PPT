@@ -5,9 +5,10 @@ import {session} from './session.js';
 import {Tasks, untilStopped} from './queue.js';
 import {IncompletePage} from './events.js';
 import {checkGeneratedPage} from '../deck/consistency.js';
+import {applyCover,coverPlan} from '../deck/cover.js';
 
 const MAX_CONTINUATIONS = 2;
-const outline = (deck,raw)=>compile(deck,Array.isArray(raw) ? raw : raw?.steps);
+const outline = (deck,raw,input)=>compile(deck,coverPlan(deck,Array.isArray(raw) ? raw : raw?.steps,input));
 
 export const running = phase => ['planning','approved','writing'].includes(phase);
 export const idle = phase => ['ready','complete','failed','interrupted','stopped'].includes(phase);
@@ -72,7 +73,7 @@ export class Studio {
     try { raw = await this.ai.plan(input,deck,signal); }
     catch (error) { if (!signal.aborted) throw error; }
     if (signal.aborted) return;
-    const steps = outline(deck,raw);
+    const steps = outline(deck,raw,input);
     const plan = planMessage(steps,raw?.question);
     this.set({phase:direct ? 'approved' : 'review',steps,plan,base:deck.revision});
     if (direct) {
@@ -112,7 +113,7 @@ export class Studio {
     try {
       const raw = await this.ai.plan(input,deck,signal,{direction:plan.direction.trim(),draft});
       if (signal.aborted) return;
-      const steps = outline(deck,raw);
+      const steps = outline(deck,raw,plan.direction);
       const next = revisedOutline(plan,steps,raw?.question);
       this.set({phase:'review',previousPlan:plan,plan:next,steps,error:null});
     } catch (e) {
@@ -261,11 +262,17 @@ export class Studio {
         if (signal.aborted) return;
         const {op,blocks} = resolveContent(steps[count],row);
         const instruction = [input,confirmed.direction,op.goal].join('\n');
+        const original = op.method==='update_slide' && this.state.deck.slides.find(s=>s.slideId===op.slideId);
+        if (original && !row.layout && steps[count].layout==='auto') op.layout = original.layout;
         if (blocks.length>=4 && /紧凑|压缩到一页|放在?同一页|放在?一页|合并?成一页|合并到一页|fit (?:on|onto) one slide/i.test(instruction)) {
           op.layout = 'points';
           delete op.design;
         }
+        applyCover(this.state.deck,op,blocks,instruction);
         const args = argumentsFor(this.state.deck,op,blocks,runId+':'+count);
+        if (original && ['title','blocks','layout','design','style'].every(k=>
+            JSON.stringify(original[k])===JSON.stringify(args.slide[k])))
+          throw Error('「'+op.title.slice(0,36)+'」的内容和设计没有变化，未创建重复版本。请补充具体修改要求。');
         checkGeneratedPage(this.state.deck,args.slide,steps.slice(count+1),instruction);
         const next = await this.host.invoke(op.method,args);
         if (signal.aborted) return;

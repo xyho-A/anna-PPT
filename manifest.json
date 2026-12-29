@@ -17,7 +17,7 @@
     "views": [
       {
         "name": "main",
-        "title": "叙页 PPT",
+        "title": "PPT",
         "default": true,
         "default_size": { "w": 1280, "h": 800 },
         "min_size": { "w": 320, "h": 240 }

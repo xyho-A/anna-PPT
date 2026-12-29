@@ -4,6 +4,8 @@ import {session} from '../../bundle/src/agent/session.js';
 import {Studio} from '../../bundle/src/agent/run.js';
 import {planMessage, revise, validateDraft} from '../../bundle/src/agent/plan.js';
 import {compile} from '../../bundle/src/deck/store.js';
+import {coverPlan} from '../../bundle/src/deck/cover.js';
+import {shapes} from '../../bundle/src/deck/render.js';
 
 async function setup() {
   const saved = [], writes = [];
@@ -23,6 +25,31 @@ async function setup() {
   return {app,saved,writes};
 }
 const editText = (index,value)=>({type:'text',index,value});
+
+test('explicit Nanjing cover request corrects missed target before approval and matches body colors',async()=>{
+  const {app,writes} = await setup();
+  const cover = {slideId:'a',layout:'cover',style:'classic',title:'南京',blocks:['金陵印象']};
+  const body = {slideId:'b',layout:'points',style:'forest',title:'秦淮河',blocks:['夜游']};
+  const deck = {...app.state.deck,slides:[cover,body]};
+  app.set({deck});
+  const missed = [{action:'update',page:2,brief:'调整正文配色'}];
+  assert.deepEqual(coverPlan(deck,missed,'参考封面修改正文配色'),missed);
+  assert.deepEqual(coverPlan(deck,missed,'全稿统一风格，封面不变'),missed);
+  assert.equal(coverPlan(deck,missed,'全稿统一风格')[0].page,1);
+  app.ai.plan = async()=>missed;
+  app.ai.execute = ()=>[{step:1,title:'南京',blocks:['模型擅自添加的内容'],layout:'points'}];
+  await app.submit('为封面加入南京地标剪影图形增强识别，并且统一成和后续页一样的风格',false);
+  assert.deepEqual(app.state.steps.map(op=>op.slideId),['a']);
+  assert.equal(writes.length,0);
+  await app.execute();
+  const slide = writes[0].slide;
+  assert.equal(slide.layout,'cover');
+  assert.equal(slide.style,'forest');
+  assert.deepEqual(slide.blocks,cover.blocks);
+  assert.equal(shapes(slide,0,2)[0].color,shapes(body,1,2)[0].color);
+  assert.equal(slide.design.art.length,16);
+  assert.equal(shapes(slide,0,2).filter(p=>p.circle).length,2);
+});
 
 test('global feedback revises the edited outline without writing until approval',async()=>{
   const {app,writes,saved} = await setup();
